@@ -89,6 +89,12 @@
       "title": "Clean Clipboard",
       "description": "Hide names, secrets and numbers in what you copied, before you paste it somewhere else.",
       "mode": "view"
+    },
+    {
+      "name": "apps",
+      "title": "Micro Apps",
+      "description": "Describe a small app and Whittle makes it on a model on this Mac. Open the ones you made.",
+      "mode": "view"
     }
   ],
   "widgets": [

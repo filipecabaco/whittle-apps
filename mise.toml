@@ -3,3 +3,5 @@ erlang = "29.2"
 elixir = "1.20.5-otp-29"
 # The check parses the extension with node --check.
 node = "24"
+# Packs whittle-micro into one file, as it packs Whittle. CI installs it from here for releases.
+"github:filipecabaco/ampoule" = "0.1.18"

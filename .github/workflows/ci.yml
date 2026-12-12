@@ -24,11 +24,23 @@ jobs:
       # node24, checked for v7 on 2026-12-12.
       - uses: actions/checkout@v7
 
-      # node24, checked for v5 on 2026-12-12.
+      # node24, checked for v5 on 2026-12-12. Ampoule is only for releases.
       - uses: jdx/mise-action@v5
+        with:
+          install_args: erlang elixir node
 
       - name: Check the Raycast extension
         run: elixir scripts/check-raycast.exs
+
+      - name: Test whittle-micro
+        working-directory: micro
+        run: |
+          mix local.hex --force
+          mix local.rebar --force
+          mix deps.get
+          mix format --check-formatted
+          mix compile --warnings-as-errors
+          mix test
 
       - name: Build the website
         run: elixir site/build.exs
@@ -36,8 +48,9 @@ jobs:
       - name: Check the installer parses
         run: sh -n site/install.sh
 
-  # What site/install.sh downloads: raycast/ packed, with its SHA-256, released
-  # as v0.1.N where N is the run number, as Whittle's releases are.
+  # What site/install.sh downloads, each with its SHA-256: raycast/ packed, and
+  # whittle-micro packed by Ampoule into one file. Released as v0.1.N where N is
+  # the run number, as Whittle's releases are.
   release:
     needs: check
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -47,18 +60,39 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Erlang, Elixir and Ampoule, from mise.toml.
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: erlang elixir github:filipecabaco/ampoule
+
       - name: Pack the Raycast extension
         run: |
           COPYFILE_DISABLE=1 tar -czf whittle-raycast.tar.gz --exclude .DS_Store -C raycast .
           shasum -a 256 whittle-raycast.tar.gz > whittle-raycast.tar.gz.sha256
 
+      - name: Pack whittle-micro
+        working-directory: micro
+        env:
+          MIX_ENV: prod
+          WHITTLE_MICRO_VERSION: 0.1.${{ github.run_number }}
+        run: |
+          mix local.hex --force
+          mix local.rebar --force
+          mix deps.get --only prod
+          ampoule release
+          cp _build/prod/ampoule/whittle_micro-aarch64-darwin ../whittle-micro-aarch64-darwin
+          cd .. && ./whittle-micro-aarch64-darwin version
+          shasum -a 256 whittle-micro-aarch64-darwin > whittle-micro-aarch64-darwin.sha256
+
       - name: Release it
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.1.${GITHUB_RUN_NUMBER}" whittle-raycast.tar.gz whittle-raycast.tar.gz.sha256 \
+          gh release create "v0.1.${GITHUB_RUN_NUMBER}" \
+            whittle-raycast.tar.gz whittle-raycast.tar.gz.sha256 \
+            whittle-micro-aarch64-darwin whittle-micro-aarch64-darwin.sha256 \
             --title "whittle-apps v0.1.${GITHUB_RUN_NUMBER}" \
-            --notes "The Raycast extension at ${GITHUB_SHA}. Install or update it: curl -fsSL https://filipecabaco.github.io/whittle-apps/install.sh | sh"
+            --notes "The Raycast extension and whittle-micro at ${GITHUB_SHA}. Install or update them: curl -fsSL https://filipecabaco.github.io/whittle-apps/install.sh | sh"
 
   # After the release, so the installer it publishes always has one to download.
   site:

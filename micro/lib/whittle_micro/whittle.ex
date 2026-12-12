@@ -1,0 +1,61 @@
+defmodule WhittleMicro.Whittle do
+  @moduledoc """
+  Runs the `whittle` command, the only thing a micro app talks to. It uses only
+  the commands Whittle's README calls stable for apps, with `--json`.
+
+  Tests swap the program for a fake with `config :whittle_micro, :exec`.
+  """
+
+  @timeout 120_000
+
+  @doc """
+  Runs `whittle ARGS` in `folder` (`~/.whittle` unless given) and decodes the
+  JSON it prints: `{:ok, value}`, or `{:error, why}` with what Whittle said.
+  """
+  def run(args, opts \\ []) do
+    folder = opts[:folder] || Path.expand("~/.whittle")
+    File.mkdir_p(folder)
+
+    task = Task.async(fn -> exec().(args, folder) end)
+
+    case Task.yield(task, @timeout) || Task.shutdown(task, :brutal_kill) do
+      {:ok, {:error, why}} -> {:error, why}
+      {:ok, {out, 0}} -> decode(out)
+      {:ok, {out, _}} -> {:error, said(out, "Whittle stopped without saying why.")}
+      nil -> {:error, "Whittle took longer than two minutes, so it was stopped."}
+    end
+  end
+
+  # Whittle prints what it's doing on stderr, such as a chain's steps, and its JSON on one line last.
+  defp decode(out) do
+    line = out |> String.split("\n", trim: true) |> List.last() || ""
+
+    case JSON.decode(line) do
+      {:ok, value} ->
+        {:ok, value}
+
+      _ ->
+        {:error,
+         "This version of Whittle is too old for micro apps. Update it: curl -fsSL https://filipecabaco.github.io/whittle/install.sh | sh"}
+    end
+  end
+
+  defp said(out, otherwise), do: if(String.trim(out) == "", do: otherwise, else: String.trim(out))
+
+  defp exec, do: Application.get_env(:whittle_micro, :exec, &system/2)
+
+  defp system(args, folder) do
+    case program() do
+      nil ->
+        {:error, "Whittle isn't installed. Install it: curl -fsSL https://filipecabaco.github.io/whittle/install.sh | sh"}
+
+      bin ->
+        System.cmd(bin, args, cd: folder, stderr_to_stdout: true, env: [{"LANG", "en_US.UTF-8"}, {"PWD", folder}])
+    end
+  end
+
+  defp program do
+    System.find_executable("whittle") ||
+      Enum.find([Path.expand("~/.local/bin/whittle")], &File.exists?/1)
+  end
+end

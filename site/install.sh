@@ -1,14 +1,15 @@
 #!/bin/sh
-# Installs Whittle's Raycast extension:
+# Installs whittle-apps: the Raycast extension, and whittle-micro, which makes
+# micro apps on Whittle's models.
 #
 #   curl -fsSL https://filipecabaco.github.io/whittle-apps/install.sh | sh
 #
 # It checks that Whittle and Raycast are on this Mac (and offers to install
-# Whittle if it isn't), downloads the latest release of the extension from
-# GitHub, checks it against the SHA-256 published with it, puts it in
-# ~/.local/share/whittle-apps/raycast, and has Raycast import it. Raycast asks
-# before it does. Run it again to update. No sudo, no Node, no npm, and your
-# shell's files are left alone.
+# Whittle if it isn't), downloads the latest release from GitHub, checks each
+# file against the SHA-256 published with it, puts whittle-micro next to
+# whittle, the extension in ~/.local/share/whittle-apps/raycast, and has
+# Raycast import it. Raycast asks before it does. Run it again to update. No
+# sudo, no Node, no npm, no Elixir, and your shell's files are left alone.
 #
 # WHITTLE_APPS_VERSION=v0.1.N picks a release, WHITTLE_APPS_HOME=DIR keeps it in
 # DIR/raycast, WHITTLE_APPS_DOWNLOAD=URL downloads from somewhere else, such as
@@ -54,7 +55,6 @@ case $("$whittle" list --json 2>/dev/null || true) in
   *) fail "Whittle didn't answer, or it's too old for the extension. Update it: curl -fsSL https://filipecabaco.github.io/whittle/install.sh | sh" ;;
 esac
 
-name="whittle-raycast.tar.gz"
 if [ -n "${WHITTLE_APPS_VERSION:-}" ]; then
   from=https://github.com/filipecabaco/whittle-apps/releases/download/$WHITTLE_APPS_VERSION
 else
@@ -63,17 +63,31 @@ fi
 from=${WHITTLE_APPS_DOWNLOAD:-$from}
 home=${WHITTLE_APPS_HOME:-$HOME/.local/share/whittle-apps}
 dest=$home/raycast
+bin=$(dirname "$whittle")
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-echo "Downloading $from/$name"
-curl -fsSL -o "$tmp/$name" "$from/$name" || fail "Couldn't download it."
-curl -fsSL -o "$tmp/$name.sha256" "$from/$name.sha256" || fail "Couldn't download its SHA-256."
+# Downloads one file of the release into $tmp, checked against the SHA-256 published with it.
+fetch() {
+  echo "Downloading $from/$1"
+  curl -fsSL -o "$tmp/$1" "$from/$1" || fail "Couldn't download $1."
+  curl -fsSL -o "$tmp/$1.sha256" "$from/$1.sha256" || fail "Couldn't download the SHA-256 of $1."
+  want=$(cut -d ' ' -f 1 <"$tmp/$1.sha256")
+  got=$(shasum -a 256 "$tmp/$1" | cut -d ' ' -f 1)
+  [ "$want" = "$got" ] || fail "The SHA-256 of $1 doesn't match the one published with it, so nothing was installed."
+}
 
-want=$(cut -d ' ' -f 1 <"$tmp/$name.sha256")
-got=$(shasum -a 256 "$tmp/$name" | cut -d ' ' -f 1)
-[ "$want" = "$got" ] || fail "Its SHA-256 doesn't match the one published with it, so it wasn't installed."
+# whittle-micro makes and serves micro apps. It goes next to whittle.
+fetch whittle-micro-aarch64-darwin
+chmod 755 "$tmp/whittle-micro-aarch64-darwin"
+"$tmp/whittle-micro-aarch64-darwin" version >/dev/null 2>&1 || fail "whittle-micro didn't start on this Mac, so it wasn't installed."
+
+name="whittle-raycast.tar.gz"
+fetch "$name"
+
+mv "$tmp/whittle-micro-aarch64-darwin" "$bin/whittle-micro"
+echo "Installed $bin/whittle-micro ($("$bin/whittle-micro" version))"
 
 mkdir -p "$tmp/raycast"
 tar -xzf "$tmp/$name" -C "$tmp/raycast"
@@ -98,4 +112,7 @@ Raycast will ask to import Whittle. Then, for the widgets, run Manage Widgets in
 If nothing opens, run Import Extension in Raycast and choose:
   $dest
 Raycast keeps its own copy. To update it, run this again.
+
+To make a micro app, run Micro Apps in Raycast, or:
+  whittle-micro make "which docker containers are running"
 EOF
