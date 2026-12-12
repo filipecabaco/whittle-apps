@@ -1,4 +1,4 @@
-/* whittle-micro's kit: shadcn/ui-style tokens on Whittle's palette (DESIGN.md).
+/* whittle-apps' kit: shadcn/ui-style tokens on Whittle's palette (DESIGN.md).
    Light is planed wood, dark is walnut. data-theme on <html> picks one;
    without it, the system's setting does. */
 :root {

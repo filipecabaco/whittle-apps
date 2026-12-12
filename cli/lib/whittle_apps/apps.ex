@@ -1,4 +1,4 @@
-defmodule WhittleMicro.Apps do
+defmodule WhittleApps.Apps do
   @moduledoc """
   Micro apps: each is a small JSON file that says which Whittle model it asks,
   and which of three tested building blocks shows it.
@@ -13,10 +13,10 @@ defmodule WhittleMicro.Apps do
   Making one writes no code. Whittle decides which model takes the request
   (`whittle run --why --json`), and the model's kind decides the block. A board
   asks its model once while it's made, and its page is designed from the answer
-  (`WhittleMicro.Design`); `plain: true` keeps the block's own look.
+  (`WhittleApps.Design`); `plain: true` keeps the block's own look.
   """
 
-  alias WhittleMicro.{Design, Kit, Whittle}
+  alias WhittleApps.{Design, Kit, Whittle}
 
   @blocks ~w(board ask paste)
   @name ~r/^[a-z0-9][a-z0-9-]{0,39}$/
@@ -25,8 +25,8 @@ defmodule WhittleMicro.Apps do
 
   def blocks, do: @blocks
 
-  @doc "Where apps are kept: `~/.local/share/whittle-apps/micro`, or `WHITTLE_MICRO_HOME`."
-  def home, do: System.get_env("WHITTLE_MICRO_HOME") || Path.expand("~/.local/share/whittle-apps/micro")
+  @doc "Where apps are kept: `micro` in whittle-apps' folder, or `WHITTLE_MICRO_HOME`."
+  def home, do: System.get_env("WHITTLE_MICRO_HOME") || Path.join(WhittleApps.home(), "micro")
 
   @doc """
   Makes an app from a request. Options: `:name`, `:as` (a block), `:every`
@@ -105,7 +105,7 @@ defmodule WhittleMicro.Apps do
     with {:ok, name} <- name(name),
          {:ok, app} <- read(path(name)),
          do: {:ok, app},
-         else: (_ -> {:error, "There's no app called #{name}. See them all: whittle-micro list"})
+         else: (_ -> {:error, "There's no app called #{name}. See them all: whittle-apps micro list"})
   end
 
   def remove(name) do
@@ -185,7 +185,7 @@ defmodule WhittleMicro.Apps do
     end
   end
 
-  defp given(""), do: {:error, ~s(Say what the app is for, such as: whittle-micro make "which docker containers are running")}
+  defp given(""), do: {:error, ~s(Say what the app is for, such as: whittle-apps micro make "which docker containers are running")}
   defp given(text) when byte_size(text) > @input, do: {:error, "That's too long for an app. Keep it under #{@input} characters."}
   defp given(_), do: :ok
 
@@ -199,7 +199,7 @@ defmodule WhittleMicro.Apps do
     if File.exists?(path(name)),
       do:
         {:error,
-         "There's already an app called #{name}. Give this one another with --name, or remove that one: whittle-micro remove #{name}"},
+         "There's already an app called #{name}. Give this one another with --name, or remove that one: whittle-apps micro remove #{name}"},
       else: :ok
   end
 

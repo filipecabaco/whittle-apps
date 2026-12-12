@@ -1,12 +1,12 @@
 #!/bin/sh
-# Installs whittle-apps: the Raycast extension, and whittle-micro, which makes
-# micro apps on Whittle's models.
+# Installs whittle-apps: the whittle-apps command, which makes micro apps on
+# Whittle's models, and the Raycast extension.
 #
 #   curl -fsSL https://filipecabaco.github.io/whittle-apps/install.sh | sh
 #
 # It checks that Whittle and Raycast are on this Mac (and offers to install
 # Whittle if it isn't), downloads the latest release from GitHub, checks each
-# file against the SHA-256 published with it, puts whittle-micro next to
+# file against the SHA-256 published with it, puts whittle-apps next to
 # whittle, the extension in ~/.local/share/whittle-apps/raycast, and has
 # Raycast import it. Raycast asks before it does. Run it again to update. No
 # sudo, no Node, no npm, no Elixir, and your shell's files are left alone.
@@ -78,16 +78,28 @@ fetch() {
   [ "$want" = "$got" ] || fail "The SHA-256 of $1 doesn't match the one published with it, so nothing was installed."
 }
 
-# whittle-micro makes and serves micro apps. It goes next to whittle.
-fetch whittle-micro-aarch64-darwin
-chmod 755 "$tmp/whittle-micro-aarch64-darwin"
-"$tmp/whittle-micro-aarch64-darwin" version >/dev/null 2>&1 || fail "whittle-micro didn't start on this Mac, so it wasn't installed."
+# The whittle-apps command. It goes next to whittle.
+fetch whittle-apps-aarch64-darwin
+chmod 755 "$tmp/whittle-apps-aarch64-darwin"
+"$tmp/whittle-apps-aarch64-darwin" version >/dev/null 2>&1 || fail "whittle-apps didn't start on this Mac, so it wasn't installed."
 
 name="whittle-raycast.tar.gz"
 fetch "$name"
 
-mv "$tmp/whittle-micro-aarch64-darwin" "$bin/whittle-micro"
-echo "Installed $bin/whittle-micro ($("$bin/whittle-micro" version))"
+mv "$tmp/whittle-apps-aarch64-darwin" "$bin/whittle-apps"
+echo "Installed $bin/whittle-apps ($("$bin/whittle-apps" version))"
+
+# Micro apps were whittle-micro before. If it's here, it now passes what it's
+# given to whittle-apps micro, so scripts that use it keep working.
+if [ -e "$bin/whittle-micro" ]; then
+  cat >"$bin/whittle-micro" <<SHIM
+#!/bin/sh
+# whittle-micro is now whittle-apps micro. Installed by whittle-apps' installer.
+exec "$bin/whittle-apps" micro "\$@"
+SHIM
+  chmod 755 "$bin/whittle-micro"
+  echo "whittle-micro is now whittle-apps micro; the old name still works."
+fi
 
 mkdir -p "$tmp/raycast"
 tar -xzf "$tmp/$name" -C "$tmp/raycast"
@@ -98,21 +110,18 @@ mkdir -p "$home"
 rm -rf "$dest"
 mv "$tmp/raycast" "$dest"
 echo "Installed the extension in $dest"
+echo
 
-# Raycast imports a folder through this link.
-# The folder part of it isn't documented by Raycast, so it may stop working.
-# Every byte as %XX, which any URL reader decodes, accents and spaces included.
-encode() { printf '%s' "$1" | od -An -tx1 -v | tr -d ' \n' | sed 's/../%&/g'; }
-link="raycast://extensions/raycast/developer/import-extension?launchContext=$(encode "{\"path\":\"$dest\",\"showOnboarding\":false}")"
-
-open "$link" 2>/dev/null || true
-cat <<EOF
-
-Raycast will ask to import Whittle. Then, for the widgets, run Manage Widgets in Raycast.
-If nothing opens, run Import Extension in Raycast and choose:
+# whittle-apps has Raycast import it, and says what to do if nothing opens.
+# It can only see ~/.local/share/whittle-apps; elsewhere, this says what to do.
+WHITTLE_APPS_HOME="$home" "$bin/whittle-apps" raycast 2>/dev/null || cat <<EOT
+Run Import Extension in Raycast and choose:
   $dest
-Raycast keeps its own copy. To update it, run this again.
+EOT
+
+cat <<EOT
 
 To make a micro app, run Micro Apps in Raycast, or:
-  whittle-micro make "which docker containers are running"
-EOF
+  whittle-apps micro make "which docker containers are running"
+To see what's installed: whittle-apps status
+EOT

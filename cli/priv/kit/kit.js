@@ -1,4 +1,4 @@
-// whittle-micro's kit: draws an app's tree of components, and runs it.
+// whittle-apps' kit: draws an app's tree of components, and runs it.
 // Everything a tree or Whittle gives is put on the page as text, never as HTML.
 (() => {
   "use strict";
@@ -382,7 +382,7 @@
   // What an each put in scope stays in scope when its part is drawn again.
   const scope = (ctx, now) => Object.fromEntries(Object.entries(ctx).filter(([k]) => !(k in now)));
 
-  // ---- An app: draws its view, and runs it through whittle-micro. ----
+  // ---- An app: draws its view, and runs it through whittle-apps. ----
   function mount(root, view, options = {}) {
     const state = { result: options.result ?? null, updated: null, busy: false };
     const watch = { parts: [], ctx: () => ({ ...base, ...state }) };
@@ -411,12 +411,12 @@
           body: JSON.stringify(body),
         });
         if (res.status === 403) {
-          // whittle-micro started again with a new key; this page holds the old one.
+          // whittle-apps started again with a new key; this page holds the old one.
           clearInterval(timer);
-          reply = { status: "error", why: "whittle-micro started again since this page opened. Reload the page." };
+          reply = { status: "error", why: "whittle-apps started again since this page opened. Reload the page." };
         } else reply = await res.json();
       } catch {
-        reply = { status: "error", why: `whittle-micro isn't running. Start it again: whittle-micro open ${base.app.name || ""}` };
+        reply = { status: "error", why: `whittle-apps isn't running. Start it again: whittle-apps micro open ${base.app.name || ""}` };
       }
       busy = false;
       if (reply.view && Array.isArray(reply.view.rows)) reply.view.rows = rowsOf(reply.view.rows);

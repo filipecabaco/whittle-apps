@@ -10,17 +10,17 @@ const KEEP = 12;
 const BINS = [path.join(os.homedir(), ".local/bin"), path.join(os.homedir(), ".local/share/mise/shims"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"];
 const envIn = (folder) => ({ ...process.env, PATH: BINS.join(":"), PWD: folder, LANG: "en_US.UTF-8" });
 
-// Runs whittle-micro, which makes and serves micro apps on Whittle's models.
+// Runs whittle-apps, which makes and serves micro apps on Whittle's models.
 function micro(args, { json = true } = {}) {
   const folder = os.homedir();
   return new Promise((resolve, reject) => {
-    execFile("whittle-micro", args, { cwd: folder, env: envIn(folder), timeout: 120_000 }, (error, out, why) => {
-      if (error?.code === "ENOENT") return reject(new Error("whittle-micro isn't installed. Run the whittle-apps installer again."));
-      if (error) return reject(new Error(why.trim() || "whittle-micro stopped without saying why."));
+    execFile("whittle-apps", ["micro", ...args], { cwd: folder, env: envIn(folder), timeout: 120_000 }, (error, out, why) => {
+      if (error?.code === "ENOENT") return reject(new Error("whittle-apps isn't installed. Run the whittle-apps installer again."));
+      if (error) return reject(new Error(why.trim() || "whittle-apps stopped without saying why."));
       try {
         resolve(json ? JSON.parse(out) : out.trim());
       } catch {
-        reject(new Error("whittle-micro answered in a way this extension doesn't know. Run the installer again."));
+        reject(new Error("whittle-apps answered in a way this extension doesn't know. Run the installer again."));
       }
     });
   });
@@ -29,7 +29,7 @@ function micro(args, { json = true } = {}) {
 // Opens an app in the browser. Its server keeps running after Raycast closes, until an hour passes unused.
 function openMicro(name) {
   const folder = os.homedir();
-  const child = spawn("whittle-micro", ["open", name], { cwd: folder, env: envIn(folder), detached: true, stdio: "ignore" });
+  const child = spawn("whittle-apps", ["micro", "open", name], { cwd: folder, env: envIn(folder), detached: true, stdio: "ignore" });
   child.on("error", () => {});
   child.unref();
 }

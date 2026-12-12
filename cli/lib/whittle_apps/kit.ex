@@ -1,4 +1,4 @@
-defmodule WhittleMicro.Kit do
+defmodule WhittleApps.Kit do
   @moduledoc """
   The components micro apps are built from, in the manner of shadcn/ui: cards,
   stats, tables, badges, tabs, inputs and the rest, drawn by `priv/kit/kit.js`.
@@ -252,7 +252,7 @@ defmodule WhittleMicro.Kit do
 
   def components, do: @components
 
-  @doc "The catalog, as `whittle-micro components --json` prints it."
+  @doc "The catalog, as `whittle-apps micro components --json` prints it."
   def catalog do
     for {name, c} <- Enum.sort(@components) do
       %{
@@ -390,7 +390,7 @@ defmodule WhittleMicro.Kit do
   end
 
   defp part(%{"type" => type}, at, _),
-    do: {:error, "#{at}: there's no component called #{inspect(type)}. See them all: whittle-micro components"}
+    do: {:error, "#{at}: there's no component called #{inspect(type)}. See them all: whittle-apps micro components"}
 
   defp part(_, at, _), do: {:error, "#{at} should be text, a component with a type, or an each or if."}
 

@@ -1,10 +1,10 @@
-defmodule WhittleMicroTest do
+defmodule WhittleAppsTest do
   # One home and one fake whittle for every test, so they don't run at once.
   use ExUnit.Case, async: false
   import Plug.Test
   import Plug.Conn
 
-  alias WhittleMicro.{Apps, Server}
+  alias WhittleApps.{Apps, Server}
 
   @models [
     %{"name" => "docker", "kind" => "cli", "draft" => nil},
@@ -15,12 +15,12 @@ defmodule WhittleMicroTest do
   ]
 
   setup do
-    home = Path.join(System.tmp_dir!(), "whittle-micro-#{System.unique_integer([:positive])}")
+    home = Path.join(System.tmp_dir!(), "whittle-apps-#{System.unique_integer([:positive])}")
     System.put_env("WHITTLE_MICRO_HOME", home)
     test = self()
 
     # What whittle would print, and each call it got, with what it could read.
-    Application.put_env(:whittle_micro, :exec, fn args, folder ->
+    Application.put_env(:whittle_apps, :exec, fn args, folder ->
       # Only a folder the app made for pasted text; whittle's own is left alone.
       files =
         if String.starts_with?(folder, Apps.home()),
@@ -34,7 +34,7 @@ defmodule WhittleMicroTest do
     on_exit(fn ->
       File.rm_rf!(home)
       System.delete_env("WHITTLE_MICRO_HOME")
-      Application.delete_env(:whittle_micro, :exec)
+      Application.delete_env(:whittle_apps, :exec)
     end)
 
     :ok

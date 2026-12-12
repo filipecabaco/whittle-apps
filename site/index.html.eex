@@ -53,12 +53,12 @@
         <h1>Small apps on Whittle.</h1>
         <p class="lede">Apps and widgets that put <a href="https://filipecabaco.github.io/whittle/">Whittle</a>'s local models where you already work, starting with Raycast. Whittle stays the harness. The apps only use what it offers every program: the <code>whittle</code> command's JSON, MCP and ACP.</p>
         <div class="cta">
-          <a class="button" href="#install">Install the Raycast extension</a>
+          <a class="button" href="#install">Install whittle-apps</a>
           <a class="button quiet" href="#build">Build your own</a>
         </div>
         <p class="fine">macOS on Apple silicon, with Raycast. The installer offers to install Whittle if it isn't there. The apps add no models and no network access of their own.</p>
       </div>
-      <pre class="code"><button class="copy" type="button" data-copy="curl -fsSL https://filipecabaco.github.io/whittle-apps/install.sh | sh">Copy</button><span class="dim"># checks Whittle and Raycast, then Raycast imports it</span>
+      <pre class="code"><button class="copy" type="button" data-copy="curl -fsSL https://filipecabaco.github.io/whittle-apps/install.sh | sh">Copy</button><span class="dim"># the whittle-apps command and the Raycast extension</span>
 curl -fsSL https://filipecabaco.github.io/whittle-apps/install.sh | sh</pre>
     </section>
 
@@ -98,9 +98,9 @@ curl -fsSL https://filipecabaco.github.io/whittle-apps/install.sh | sh</pre>
       <div class="wrap split">
         <div class="head">
           <h2>Micro apps.</h2>
-          <p>Describe a small app, and <code>whittle-micro</code> makes it on a model on this Mac. It writes no code: Whittle picks the model, as it would for any request, and the model's kind picks one of three tested blocks. Each app is a page at <code>127.0.0.1:4749</code> that asks that one model, and nothing else.</p>
-          <pre class="code">whittle-micro make "my docker containers"
-whittle-micro open docker-containers</pre>
+          <p>Describe a small app, and <code>whittle-apps micro</code> makes it on a model on this Mac. It writes no code: Whittle picks the model, as it would for any request, and the model's kind picks one of three tested blocks. Each app is a page at <code>127.0.0.1:4749</code> that asks that one model, and nothing else.</p>
+          <pre class="code">whittle-apps micro make "which docker containers are running" --name containers
+whittle-apps micro open containers</pre>
         </div>
         <ol class="rules">
           <li>
@@ -117,7 +117,7 @@ whittle-micro open docker-containers</pre>
           </li>
           <li>
             <h3>Made of components</h3>
-            <p>Every page is a tree of components, like shadcn/ui's: cards, tabs, tables, stats, badges, alerts, fields and buttons. Give an app your own tree with <code>whittle-micro view</code>. Pages follow the system's light or dark setting, or keep the one you pick.</p>
+            <p>Every page is a tree of components, like shadcn/ui's: cards, tabs, tables, stats, badges, alerts, fields and buttons. Give an app your own tree with <code>whittle-apps micro view</code>. Pages follow the system's light or dark setting, or keep the one you pick.</p>
           </li>
           <li>
             <h3>Asks before it changes anything</h3>
@@ -204,7 +204,7 @@ whittle-micro open docker-containers</pre>
       <div class="wrap">
         <div class="head">
           <h2>Install it</h2>
-          <p>The extension is plain JavaScript that Raycast runs as it is, so it needs no Node or npm. One command checks that Whittle answers, downloads the extension, checks its SHA-256, and has Raycast import it.</p>
+          <p>One command installs everything: the <code>whittle-apps</code> command, for micro apps, and the Raycast extension, plain JavaScript that needs no Node or npm. It checks that Whittle answers, downloads both, checks their SHA-256, and has Raycast import the extension.</p>
         </div>
         <ol class="steps">
           <li>
@@ -218,7 +218,7 @@ whittle-micro open docker-containers</pre>
           </li>
           <li>
             <h3>Say yes in Raycast</h3>
-            <p>Raycast asks to import Whittle. For the widgets, run Manage Widgets. If nothing opens, run Import Extension and choose <code>~/.local/share/whittle-apps/raycast</code>. Raycast keeps its own copy, so run the installer again to update.</p>
+            <p>Raycast asks to import Whittle. For the widgets, run Manage Widgets. If nothing opens, run Import Extension and choose <code>~/.local/share/whittle-apps/raycast</code>. Raycast keeps its own copy, so run the installer again to update. <code>whittle-apps status</code> shows what's installed.</p>
           </li>
         </ol>
       </div>

@@ -1,11 +1,11 @@
-defmodule WhittleMicro.Page do
+defmodule WhittleApps.Page do
   @moduledoc """
   The pages: the list of apps, each app, and the kit's gallery. Each is plain
   HTML that loads `/kit.css` and `/kit.js`, with what it shows as JSON the kit
   reads. Every page has the System, Light and Dark switch at the top.
   """
 
-  alias WhittleMicro.Kit
+  alias WhittleApps.Kit
 
   @external_resource Path.expand("../../priv/kit/kit.css", __DIR__)
   @external_resource Path.expand("../../priv/kit/kit.js", __DIR__)
@@ -25,7 +25,7 @@ defmodule WhittleMicro.Page do
       end
 
     empty =
-      ~s(<div class="k-empty"><p class="k-empty-title">No apps yet</p><p>Make one: <code>whittle-micro make "my docker containers"</code></p></div>)
+      ~s(<div class="k-empty"><p class="k-empty-title">No apps yet</p><p>Make one: <code>whittle-apps micro make "my docker containers"</code></p></div>)
 
     page("Micro apps", nil, """
     <div class="k-head"><h1>Micro apps</h1><p>Small apps on the models on this Mac. Each asks one Whittle model. <a href="/kit">The components</a></p></div>
@@ -74,7 +74,7 @@ defmodule WhittleMicro.Page do
       end)
 
     page("Components", "/", """
-    <div class="k-head"><h1>Components</h1><p>What micro apps are built from. See them as data: <code>whittle-micro components</code></p></div>
+    <div class="k-head"><h1>Components</h1><p>What micro apps are built from. See them as data: <code>whittle-apps micro components</code></p></div>
     <div class="k-gallery">#{body}</div>
     #{data(%{gallery: items})}
     """)
@@ -85,7 +85,7 @@ defmodule WhittleMicro.Page do
     do: ~s(<script type="application/json" id="kit-data">#{value |> JSON.encode!() |> String.replace("<", "\\u003c")}</script>)
 
   defp page(title, back, body) do
-    crumb = if back, do: ~s(<p class="k-crumb"><a href="#{back}">Micro apps</a></p>), else: ~s(<p class="k-crumb">whittle-micro</p>)
+    crumb = if back, do: ~s(<p class="k-crumb"><a href="#{back}">Micro apps</a></p>), else: ~s(<p class="k-crumb">whittle-apps</p>)
 
     """
     <!doctype html>

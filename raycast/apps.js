@@ -66,7 +66,7 @@ exports.default = function Apps() {
           null,
           h(Action, { title: "Open App", icon: Icon.Globe, onAction: () => openMicro(app.name) }),
           makeIt,
-          h(Action.CopyToClipboard, { title: "Copy Command", content: `whittle-micro open ${app.name}` }),
+          h(Action.CopyToClipboard, { title: "Copy Command", content: `whittle-apps micro open ${app.name}` }),
           h(Action, { title: "Remove App", icon: Icon.Trash, style: Action.Style.Destructive, onAction: () => remove(app) }),
         ),
       }),

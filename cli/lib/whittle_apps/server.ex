@@ -1,4 +1,4 @@
-defmodule WhittleMicro.Server do
+defmodule WhittleApps.Server do
   @moduledoc """
   Serves micro apps at http://127.0.0.1:4749 for the browser on this Mac.
 
@@ -11,7 +11,7 @@ defmodule WhittleMicro.Server do
 
   use Plug.Router
 
-  alias WhittleMicro.{Apps, Page}
+  alias WhittleApps.{Apps, Page}
 
   @port 4749
 
@@ -42,14 +42,14 @@ defmodule WhittleMicro.Server do
     key
   end
 
-  @doc "Whether a whittle-micro is already serving on the port."
+  @doc "Whether a whittle-apps is already serving on the port."
   def serving?(port \\ @port) do
     case :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false], 1_000) do
       {:ok, socket} ->
         :gen_tcp.send(socket, "GET /health HTTP/1.1\r\nHost: 127.0.0.1:#{port}\r\nConnection: close\r\n\r\n")
         reply = receive_all(socket, "")
         :gen_tcp.close(socket)
-        reply =~ "whittle-micro"
+        reply =~ "whittle-apps"
 
       _ ->
         false
@@ -64,7 +64,7 @@ defmodule WhittleMicro.Server do
   end
 
   get "/health" do
-    send_resp(conn, 200, "whittle-micro")
+    send_resp(conn, 200, "whittle-apps")
   end
 
   get "/" do
@@ -135,7 +135,7 @@ defmodule WhittleMicro.Server do
 
     if is_binary(given) and Plug.Crypto.secure_compare(given, key()),
       do: :ok,
-      else: {:error, "This page is from an older whittle-micro. Reload it."}
+      else: {:error, "This page is from an older whittle-apps. Reload it."}
   end
 
   defp key, do: :persistent_term.get({__MODULE__, :key})

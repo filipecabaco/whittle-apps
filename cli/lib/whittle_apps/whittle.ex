@@ -1,9 +1,9 @@
-defmodule WhittleMicro.Whittle do
+defmodule WhittleApps.Whittle do
   @moduledoc """
   Runs the `whittle` command, the only thing a micro app talks to. It uses only
   the commands Whittle's README calls stable for apps, with `--json`.
 
-  Tests swap the program for a fake with `config :whittle_micro, :exec`.
+  Tests swap the program for a fake with `config :whittle_apps, :exec`.
   """
 
   @timeout 120_000
@@ -42,7 +42,7 @@ defmodule WhittleMicro.Whittle do
 
   defp said(out, otherwise), do: if(String.trim(out) == "", do: otherwise, else: String.trim(out))
 
-  defp exec, do: Application.get_env(:whittle_micro, :exec, &system/2)
+  defp exec, do: Application.get_env(:whittle_apps, :exec, &system/2)
 
   defp system(args, folder) do
     case program() do

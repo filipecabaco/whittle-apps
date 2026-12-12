@@ -1,7 +1,7 @@
-defmodule WhittleMicro.Design do
+defmodule WhittleApps.Design do
   @moduledoc """
   Designs a board's page from what its model answered the first time, so
-  `whittle-micro make` alone gives an app a page that fits its data. It writes
+  `whittle-apps micro make` alone gives an app a page that fits its data. It writes
   no code and asks no model: it reads the answer's shape and composes the kit's
   components, which the page then fills with every new answer.
 
@@ -12,7 +12,7 @@ defmodule WhittleMicro.Design do
   - Anything else, or no answer: the block's own look.
   """
 
-  alias WhittleMicro.Kit
+  alias WhittleApps.Kit
 
   @slots ~w(title subtitle tag date group)
   @few 8

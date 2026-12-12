@@ -1,12 +1,12 @@
-# How Ampoule packs whittle-micro into one file: `ampoule release`.
+# How Ampoule packs whittle-apps into one file: `ampoule release`.
 home = "host"
-main = "WhittleMicro.CLI.main"
+main = "WhittleApps.CLI.main"
 
 # Micro apps are served here, on this Mac only.
 [network]
 listen = [4749]
 
-# whittle is the only thing a micro app talks to. open shows an app in the browser.
+# whittle is the only thing micro apps talk to. open shows an app in the browser, and has Raycast import the extension.
 [process]
 allow = ["whittle", "/usr/bin/open"]
 

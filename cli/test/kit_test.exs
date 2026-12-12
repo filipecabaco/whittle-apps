@@ -1,16 +1,16 @@
-defmodule WhittleMicro.KitTest do
+defmodule WhittleApps.KitTest do
   use ExUnit.Case, async: false
   import Plug.Test
 
-  alias WhittleMicro.{Apps, Kit, Server}
+  alias WhittleApps.{Apps, Kit, Server}
 
   @result %{"type" => "result"}
 
   setup do
-    home = Path.join(System.tmp_dir!(), "whittle-micro-kit-#{System.unique_integer([:positive])}")
+    home = Path.join(System.tmp_dir!(), "whittle-apps-kit-#{System.unique_integer([:positive])}")
     System.put_env("WHITTLE_MICRO_HOME", home)
 
-    Application.put_env(:whittle_micro, :exec, fn
+    Application.put_env(:whittle_apps, :exec, fn
       ["list", "--json"], _ -> {~s([{"name":"emoji","kind":"text"},{"name":"docker","kind":"cli"}]), 0}
       ["run", "--why", "--json" | _], _ -> {~s({"model":"emoji","why":"rules"}), 0}
       _, _ -> {~s({"model":"emoji","answer":"ok"}), 0}
@@ -19,7 +19,7 @@ defmodule WhittleMicro.KitTest do
     on_exit(fn ->
       File.rm_rf!(home)
       System.delete_env("WHITTLE_MICRO_HOME")
-      Application.delete_env(:whittle_micro, :exec)
+      Application.delete_env(:whittle_apps, :exec)
     end)
   end
 

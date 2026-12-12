@@ -32,8 +32,8 @@ jobs:
       - name: Check the Raycast extension
         run: elixir scripts/check-raycast.exs
 
-      - name: Test whittle-micro
-        working-directory: micro
+      - name: Test whittle-apps
+        working-directory: cli
         run: |
           mix local.hex --force
           mix local.rebar --force
@@ -49,8 +49,8 @@ jobs:
         run: sh -n site/install.sh
 
   # What site/install.sh downloads, each with its SHA-256: raycast/ packed, and
-  # whittle-micro packed by Ampoule into one file. Released as v0.1.N where N is
-  # the run number, as Whittle's releases are.
+  # cli/, the whittle-apps command, packed by Ampoule into one file. Released as
+  # v0.1.N where N is the run number, as Whittle's releases are.
   release:
     needs: check
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -70,19 +70,19 @@ jobs:
           COPYFILE_DISABLE=1 tar -czf whittle-raycast.tar.gz --exclude .DS_Store -C raycast .
           shasum -a 256 whittle-raycast.tar.gz > whittle-raycast.tar.gz.sha256
 
-      - name: Pack whittle-micro
-        working-directory: micro
+      - name: Pack whittle-apps
+        working-directory: cli
         env:
           MIX_ENV: prod
-          WHITTLE_MICRO_VERSION: 0.1.${{ github.run_number }}
+          WHITTLE_APPS_RELEASE: 0.1.${{ github.run_number }}
         run: |
           mix local.hex --force
           mix local.rebar --force
           mix deps.get --only prod
           ampoule release
-          cp _build/prod/ampoule/whittle_micro-aarch64-darwin ../whittle-micro-aarch64-darwin
-          cd .. && ./whittle-micro-aarch64-darwin version
-          shasum -a 256 whittle-micro-aarch64-darwin > whittle-micro-aarch64-darwin.sha256
+          cp _build/prod/ampoule/whittle_apps-aarch64-darwin ../whittle-apps-aarch64-darwin
+          cd .. && ./whittle-apps-aarch64-darwin version
+          shasum -a 256 whittle-apps-aarch64-darwin > whittle-apps-aarch64-darwin.sha256
 
       - name: Release it
         env:
@@ -90,9 +90,9 @@ jobs:
         run: |
           gh release create "v0.1.${GITHUB_RUN_NUMBER}" \
             whittle-raycast.tar.gz whittle-raycast.tar.gz.sha256 \
-            whittle-micro-aarch64-darwin whittle-micro-aarch64-darwin.sha256 \
+            whittle-apps-aarch64-darwin whittle-apps-aarch64-darwin.sha256 \
             --title "whittle-apps v0.1.${GITHUB_RUN_NUMBER}" \
-            --notes "The Raycast extension and whittle-micro at ${GITHUB_SHA}. Install or update them: curl -fsSL https://filipecabaco.github.io/whittle-apps/install.sh | sh"
+            --notes "The whittle-apps command and the Raycast extension at ${GITHUB_SHA}. Install or update them: curl -fsSL https://filipecabaco.github.io/whittle-apps/install.sh | sh"
 
   # After the release, so the installer it publishes always has one to download.
   site:

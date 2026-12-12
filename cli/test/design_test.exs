@@ -1,7 +1,7 @@
-defmodule WhittleMicro.DesignTest do
+defmodule WhittleApps.DesignTest do
   use ExUnit.Case, async: false
 
-  alias WhittleMicro.{Apps, Design, Kit}
+  alias WhittleApps.{Apps, Design, Kit}
 
   @app %{"name" => "containers", "model" => "docker", "block" => "board", "every" => 30}
 
@@ -88,11 +88,11 @@ defmodule WhittleMicro.DesignTest do
 
   describe "making a board" do
     setup do
-      home = Path.join(System.tmp_dir!(), "whittle-micro-design-#{System.unique_integer([:positive])}")
+      home = Path.join(System.tmp_dir!(), "whittle-apps-design-#{System.unique_integer([:positive])}")
       System.put_env("WHITTLE_MICRO_HOME", home)
       test = self()
 
-      Application.put_env(:whittle_micro, :exec, fn args, _ ->
+      Application.put_env(:whittle_apps, :exec, fn args, _ ->
         send(test, {:whittle, args})
 
         case args do
@@ -105,7 +105,7 @@ defmodule WhittleMicro.DesignTest do
       on_exit(fn ->
         File.rm_rf!(home)
         System.delete_env("WHITTLE_MICRO_HOME")
-        Application.delete_env(:whittle_micro, :exec)
+        Application.delete_env(:whittle_apps, :exec)
       end)
     end
 
