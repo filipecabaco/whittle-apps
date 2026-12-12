@@ -105,7 +105,7 @@ whittle-micro open docker-containers</pre>
         <ol class="rules">
           <li>
             <h3>Board</h3>
-            <p>For a model that runs commands. It runs the request it was made from, and again every 30 seconds: containers, clocks, pull requests.</p>
+            <p>For a model that runs commands. It runs the request it was made from, and again every 30 seconds: containers, clocks, pods. Its page is designed from the first answer: readings become stats, and a list becomes a table with the command's own columns.</p>
           </li>
           <li>
             <h3>Ask</h3>

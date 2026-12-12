@@ -1,0 +1,137 @@
+defmodule WhittleMicro.DesignTest do
+  use ExUnit.Case, async: false
+
+  alias WhittleMicro.{Apps, Design, Kit}
+
+  @app %{"name" => "containers", "model" => "docker", "block" => "board", "every" => 30}
+
+  # As whittle run --json gives them: a row per thing, its fields, and the slots screen-maker filled.
+  defp row(title, tag, fields, extra \\ %{}),
+    do: Map.merge(%{"title" => title, "tag" => tag, "subtitle" => nil, "date" => nil, "group" => nil, "fields" => fields}, extra)
+
+  @containers %{
+    "status" => "done",
+    "model" => "docker",
+    "view" => %{
+      "rows" => [
+        %{
+          "title" => "web",
+          "tag" => "Up 3 hours",
+          "subtitle" => "nginx",
+          "date" => nil,
+          "group" => nil,
+          "fields" => [["Names", "web"], ["Image", "nginx"], ["Status", "Up 3 hours"]]
+        },
+        %{
+          "title" => "db",
+          "tag" => "Exited (1)",
+          "subtitle" => "postgres",
+          "date" => nil,
+          "group" => nil,
+          "fields" => [["Names", "db"], ["Image", "postgres"], ["Status", "Exited (1)"]]
+        }
+      ]
+    }
+  }
+
+  defp types(tree), do: tree |> List.wrap() |> Enum.flat_map(&types_in/1)
+  defp types_in(%{"type" => t} = n), do: [t | types(n["children"] || [])]
+  defp types_in(%{} = n), do: types(n["children"] || [])
+  defp types_in(_), do: []
+
+  defp find(tree, type), do: tree |> List.wrap() |> Enum.find_value(&find_in(&1, type))
+  defp find_in(%{"type" => type} = n, type), do: n
+  defp find_in(%{} = n, type), do: find(n["children"] || [], type)
+  defp find_in(_, _), do: nil
+
+  test "a list is a count and a table, its columns named as the command named them" do
+    {tree, about} = Design.board(@app, @containers)
+
+    assert Kit.check(tree) == :ok
+    assert "table" in types(tree) and "stat" in types(tree) and "result" in types(tree)
+
+    table = find(tree, "table")
+    assert table["props"]["rows"] == "{{result.view.rows}}"
+
+    assert table["props"]["columns"] == [
+             %{"key" => "title", "label" => "Names"},
+             %{"key" => "subtitle", "label" => "Image"},
+             %{"key" => "tag", "label" => "Status", "badge" => true}
+           ]
+
+    assert about == "a count and a table, with Names, Image, Status"
+  end
+
+  test "a few readings, each a name and a value, are stats" do
+    answer = %{"status" => "done", "view" => %{"rows" => [row("Battery", "100%", [["Name", "Battery"], ["Value", "100%"]])]}}
+    {tree, about} = Design.board(@app, answer)
+
+    assert Kit.check(tree) == :ok
+    refute "table" in types(tree)
+    assert "stat" in types(tree)
+    assert about == "Battery as a stat"
+  end
+
+  test "a short list of things with a state is still a table, not stats" do
+    rows = for n <- ~w(web db), do: row(n, "Up 3 hours", [["Names", n], ["Status", "Up 3 hours"]])
+    {tree, _} = Design.board(@app, %{"status" => "done", "view" => %{"rows" => rows}})
+
+    assert "table" in types(tree)
+  end
+
+  test "an answer with no rows, a question or an error keeps the block's look" do
+    assert Design.board(@app, %{"status" => "done", "answer" => "ok"}) == nil
+    assert Design.board(@app, %{"status" => "done", "view" => %{"rows" => []}}) == nil
+    assert Design.board(@app, %{"status" => "choose", "view" => %{"rows" => [row("a", "b", [])]}}) == nil
+    assert Design.board(@app, %{"status" => "error", "why" => "no"}) == nil
+  end
+
+  describe "making a board" do
+    setup do
+      home = Path.join(System.tmp_dir!(), "whittle-micro-design-#{System.unique_integer([:positive])}")
+      System.put_env("WHITTLE_MICRO_HOME", home)
+      test = self()
+
+      Application.put_env(:whittle_micro, :exec, fn args, _ ->
+        send(test, {:whittle, args})
+
+        case args do
+          ["list", "--json"] -> {~s([{"name":"docker","kind":"cli"},{"name":"emoji","kind":"text"}]), 0}
+          ["run", "--why", "--json" | _] -> {~s({"model":"docker","why":"rules"}), 0}
+          ["run", "--json" | _] -> {JSON.encode!(@containers), 0}
+        end
+      end)
+
+      on_exit(fn ->
+        File.rm_rf!(home)
+        System.delete_env("WHITTLE_MICRO_HOME")
+        Application.delete_env(:whittle_micro, :exec)
+      end)
+    end
+
+    test "asks once, without --yes, and keeps the page designed from the answer" do
+      {:ok, app} = Apps.make("which docker containers are running")
+
+      assert_received {:whittle, ["run", "--json", "--model", "docker", "--", "which docker containers are running"]}
+      assert app["designed"] =~ "table, with Names"
+      assert "table" in types(app["view"])
+      assert {:ok, ^app} = Apps.get(app["name"])
+    end
+
+    test "--plain keeps the block's look, and asks nothing" do
+      {:ok, app} = Apps.make("which docker containers are running", plain: true)
+
+      refute_received {:whittle, ["run", "--json" | _]}
+      assert app["view"] == Kit.view("board", app)
+      refute app["designed"]
+    end
+
+    test "design draws it again from a new answer" do
+      {:ok, app} = Apps.make("which docker containers are running", plain: true)
+      {:ok, again} = Apps.design(app["name"])
+
+      assert "table" in types(again["view"])
+      assert {:ok, ^again} = Apps.get(app["name"])
+    end
+  end
+end

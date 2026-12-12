@@ -100,7 +100,7 @@ code, pre, kbd, .k-mono, .k-input, .k-textarea { font-family: ui-monospace, "Jet
 .k-kbd { font-size: 12px; padding: 2px 6px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px; background: var(--card); }
 
 /* Data */
-.k-stat { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
+.k-stat { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; min-width: 0; overflow-wrap: anywhere; }
 .k-stat-label { font-size: 13px; color: var(--muted-foreground); margin: 0; }
 .k-stat-value { font-size: 28px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.2; margin: 2px 0 0; font-variant-numeric: tabular-nums; }
 .k-stat-hint { font-size: 12px; color: var(--muted-foreground); margin: 2px 0 0; }

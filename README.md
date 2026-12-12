@@ -19,8 +19,10 @@ The [script](site/install.sh) checks that Raycast is there and that Whittle answ
 `micro/` is `whittle-micro`, which makes micro apps: small pages that each ask one of Whittle's models on this Mac.
 
 ```sh
-whittle-micro make "my docker containers"     # Made docker-containers, a board that runs every 30 seconds, asking docker.
-whittle-micro open docker-containers          # serves it at http://127.0.0.1:4749 and opens it
+whittle-micro make "which docker containers are running" --name containers
+# Made containers, a board that runs every 30 seconds, asking docker.
+# Its page shows a count and a table, with Names, Status.
+whittle-micro open containers                 # serves it at http://127.0.0.1:4749 and opens it
 whittle-micro list
 ```
 
@@ -29,6 +31,14 @@ Making one writes no code. Whittle picks the model, with `whittle run --why --js
 - `board`, for a model that runs commands (`cli`): runs the request it was made from, and again every 30 seconds (`--every`).
 - `ask`, for a model that answers (`text`, `writer`, `chain`): what you type goes to it.
 - `paste`, for a model that reads text (`tool`, such as `leak-guard` or `jq`): the text goes to Whittle as a file in a folder of its own, removed afterwards.
+
+A board's page is designed from its first answer. While it's made, whittle-micro asks the model once, as the page would, without `--yes`, so nothing changes. It reads the answer's shape and composes the components below, writing no code and asking no other model:
+
+- Readings, where Whittle gives each row just a `Name` and a `Value` (battery, the time in Tokyo and Lisbon, what's using the processor): a stat for each.
+- A list (containers, pods): a count, then a table whose columns are the fields Whittle chose to show, named as the command named them (`Names`, `Ready`, `Status`), the state as a badge.
+- No rows, an error, or a question: the block's own look.
+
+The page fills the same design with every new answer. `whittle-micro design NAME` designs it again from what the model answers now, and `--plain` keeps the block's look.
 
 ### Components and themes
 

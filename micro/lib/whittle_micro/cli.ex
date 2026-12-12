@@ -15,6 +15,7 @@ defmodule WhittleMicro.CLI do
         --model NAME                which model, rather than the one Whittle picks
         --every SECONDS             how often a board runs again (30)
         --view FILE                 how it looks, as a tree of components (- reads it from stdin)
+        --plain                     keep the block's look, rather than design a board's page from its first answer
         --json                      print the app as JSON
     whittle-micro list [--json]     every app
     whittle-micro open NAME         open an app in the browser, starting the server if it isn't running
@@ -25,6 +26,7 @@ defmodule WhittleMicro.CLI do
     whittle-micro components [--json]   every component, its props and an example
     whittle-micro view NAME             an app's tree, as JSON
     whittle-micro view NAME FILE        give an app a new tree (- reads it from stdin), checked first
+    whittle-micro design NAME           design a board's page again, from what its model answers now
     whittle-micro check FILE            check a tree without keeping it
     The gallery, with System, Light and Dark: http://127.0.0.1:4749/kit
 
@@ -53,14 +55,25 @@ defmodule WhittleMicro.CLI do
 
   defp run(["make" | rest]) do
     case OptionParser.parse(rest,
-           strict: [name: :string, as: :string, model: :string, every: :integer, title: :string, view: :string, json: :boolean]
+           strict: [
+             name: :string,
+             as: :string,
+             model: :string,
+             every: :integer,
+             title: :string,
+             view: :string,
+             plain: :boolean,
+             json: :boolean
+           ]
          ) do
       {opts, [request], []} ->
         with {:ok, view} <- if(opts[:view], do: tree(opts[:view]), else: {:ok, nil}),
              {:ok, app} <- Apps.make(request, Keyword.put(opts, :view, view)) do
           if opts[:json],
             do: {:ok, JSON.encode!(app)},
-            else: {:ok, "Made #{app["name"]}, #{looks(app)}, asking #{app["model"]}.\nOpen it: whittle-micro open #{app["name"]}"}
+            else:
+              {:ok,
+               "Made #{app["name"]}, #{looks(app)}, asking #{app["model"]}.#{designed(app)}\nOpen it: whittle-micro open #{app["name"]}"}
         end
 
       _ ->
@@ -89,6 +102,16 @@ defmodule WhittleMicro.CLI do
     with {:ok, view} <- tree(file),
          {:ok, app} <- Apps.put_view(name, view),
          do: {:ok, "#{app["name"]} looks new. Reload its page to see it."}
+  end
+
+  defp run(["design", name]) do
+    with {:ok, app} <- Apps.design(name) do
+      {:ok,
+       if(app["designed"],
+         do: "Designed #{app["name"]}.#{designed(app)} Reload its page to see it.",
+         else: "#{app["name"]} has nothing to design from, so it keeps its block's look."
+       )}
+    end
   end
 
   defp run(["check", file]),
@@ -154,6 +177,9 @@ defmodule WhittleMicro.CLI do
       _ -> {:error, "Couldn't read #{file}."}
     end
   end
+
+  defp designed(%{"designed" => about}), do: " Its page shows #{about}."
+  defp designed(_), do: ""
 
   defp looks(%{"block" => "board", "every" => every}), do: "a board that runs every #{every} seconds"
   defp looks(%{"block" => "ask"}), do: "a field to type in"

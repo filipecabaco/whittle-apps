@@ -11,11 +11,12 @@ defmodule WhittleMicro.Apps do
     text, such as the leak guard or jq.
 
   Making one writes no code. Whittle decides which model takes the request
-  (`whittle run --why --json`), the model's kind decides the block, and nothing
-  runs until someone opens the app.
+  (`whittle run --why --json`), and the model's kind decides the block. A board
+  asks its model once while it's made, and its page is designed from the answer
+  (`WhittleMicro.Design`); `plain: true` keeps the block's own look.
   """
 
-  alias WhittleMicro.{Kit, Whittle}
+  alias WhittleMicro.{Design, Kit, Whittle}
 
   @blocks ~w(board ask paste)
   @name ~r/^[a-z0-9][a-z0-9-]{0,39}$/
@@ -29,8 +30,9 @@ defmodule WhittleMicro.Apps do
 
   @doc """
   Makes an app from a request. Options: `:name`, `:as` (a block), `:every`
-  (seconds between a board's runs), `:title`, and `:view`, a tree of the kit's
-  components to show it with, rather than the block's own.
+  (seconds between a board's runs), `:title`, `:view`, a tree of the kit's
+  components to show it with, and `:plain`, to keep the block's own look
+  rather than design one from a board's first answer.
   """
   def make(request, opts \\ []) do
     request = request |> to_string() |> String.trim()
@@ -53,12 +55,34 @@ defmodule WhittleMicro.Apps do
         "made" => Date.to_iso8601(Date.utc_today())
       }
 
-      app = Map.put(app, "view", opts[:view] || Kit.view(block, app))
+      app = if opts[:view], do: Map.put(app, "view", opts[:view]), else: designed(app, opts[:plain])
       File.mkdir_p!(home())
       write!(path(name), JSON.encode!(app))
       {:ok, app}
     end
   end
+
+  @doc "Designs a board's page again, from what its model answers now."
+  def design(name) do
+    with {:ok, app} <- get(name) do
+      app = designed(Map.delete(app, "designed"), false)
+      write!(path(app["name"]), JSON.encode!(app))
+      {:ok, app}
+    end
+  end
+
+  # A board asks once, as its page would, and its page is designed from the
+  # answer, with "designed" saying what it shows. Nothing changes: without
+  # --yes, Whittle only says what it would do. Otherwise, the block's own look.
+  defp designed(%{"block" => "board"} = app, plain) when plain != true do
+    with {:ok, answer} <- run(app), {view, about} <- Design.board(app, answer) do
+      Map.merge(app, %{"view" => view, "designed" => about})
+    else
+      _ -> Map.put(app, "view", Kit.view(app["block"], app))
+    end
+  end
+
+  defp designed(app, _), do: Map.put(app, "view", Kit.view(app["block"], app))
 
   @doc "Gives an app a new look: a tree of the kit's components, checked first."
   def put_view(name, view) do
