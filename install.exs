@@ -4,7 +4,7 @@
 #   elixir install.exs            check it, check Whittle, then have Raycast import it
 #   elixir install.exs --dry-run  do the checks and print the import link, without opening Raycast
 #
-# It works as `whittle attach raycast` did: Raycast imports a folder through its
+# Raycast imports a folder through its
 # import-extension link, and keeps its own copy. The extension is plain JavaScript,
 # so there's nothing to compile; the build is checking it, then handing Raycast
 # raycast/ as it is. Run it again after pulling changes.

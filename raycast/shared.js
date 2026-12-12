@@ -60,4 +60,7 @@ const remember = ({ request, answer, model }) => save([{ id: crypto.randomUUID()
 const forget = (id) => save(recent().filter((item) => item.id !== id));
 const forgetAll = () => fs.rmSync(store(), { force: true });
 
-module.exports = { whittle, ask, recent, remember, forget, forgetAll };
+// The value to keep: the old one when nothing in it changed, so React doesn't draw it again.
+const same = (now, next) => (JSON.stringify(now) === JSON.stringify(next) ? now : next);
+
+module.exports = { whittle, ask, recent, remember, forget, forgetAll, same };

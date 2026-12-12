@@ -1,16 +1,18 @@
 const { Action, ActionPanel, Alert, Icon, LaunchType, Widget, confirmAlert, launchCommand } = require("@raycast/api");
 const { createElement: h, useEffect, useState } = require("react");
-const { forget, forgetAll, recent } = require("../shared.js");
+const { forget, forgetAll, recent, same } = require("../shared.js");
 
 const oneLine = (text) => text.replace(/\s+/g, " ");
 
 exports.default = function Recent() {
   const [items, setItems] = useState(recent);
   const [status, setStatus] = useState();
-  const refresh = () => setItems(recent());
+  // Read every two seconds, but only drawn again when something changed.
+  const refresh = () => setItems((now) => same(now, recent()));
 
   useEffect(() => {
-    fetch("http://127.0.0.1:4748/status", { signal: AbortSignal.timeout(1000) }).then(
+    // Any reply means `whittle serve` is listening. Without its key it answers no more than that.
+    fetch("http://127.0.0.1:4748/models", { signal: AbortSignal.timeout(1000) }).then(
       () => setStatus("Whittle is running"),
       () => setStatus("Whittle will start when you ask"),
     );

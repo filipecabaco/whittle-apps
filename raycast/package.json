@@ -2,10 +2,14 @@
   "name": "whittle",
   "title": "Whittle",
   "description": "Ask small models that run on this Mac.",
-  "icon": "icon.png",
+  "icon": "whittle.png",
   "author": "whittle",
-  "platforms": ["macOS"],
-  "categories": ["Developer Tools"],
+  "platforms": [
+    "macOS"
+  ],
+  "categories": [
+    "Developer Tools"
+  ],
   "license": "MIT",
   "commands": [
     {
@@ -69,7 +73,7 @@
     {
       "name": "control",
       "title": "Run a Command",
-      "description": "Ask about or control Docker, Kubernetes, Bluetooth or this Mac.",
+      "description": "Ask about or control Docker, Kubernetes, git, GitHub, Linear, Supabase, Bluetooth or this Mac.",
       "mode": "view",
       "arguments": [
         {

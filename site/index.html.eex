@@ -55,14 +55,10 @@
           <a class="button" href="#install">Install the Raycast extension</a>
           <a class="button quiet" href="#build">Build your own</a>
         </div>
-        <p class="fine">macOS on Apple silicon, with Whittle installed. The apps add no models and no network access of their own.</p>
+        <p class="fine">macOS on Apple silicon, with Raycast. The installer offers to install Whittle if it isn't there. The apps add no models and no network access of their own.</p>
       </div>
-      <pre class="code"><button class="copy" type="button" data-copy="git clone https://github.com/filipecabaco/whittle-apps
-cd whittle-apps
-elixir install.exs">Copy</button><span class="dim"># with Whittle installed</span>
-git clone https://github.com/filipecabaco/whittle-apps
-cd whittle-apps
-elixir install.exs   <span class="dim"># checks it, then Raycast imports it</span></pre>
+      <pre class="code"><button class="copy" type="button" data-copy="curl -fsSL https://filipecabaco.github.io/whittle-apps/install.sh | sh">Copy</button><span class="dim"># checks Whittle and Raycast, then Raycast imports it</span>
+curl -fsSL https://filipecabaco.github.io/whittle-apps/install.sh | sh</pre>
     </section>
 
     <section id="raycast" class="band cut">
@@ -174,22 +170,21 @@ elixir install.exs   <span class="dim"># checks it, then Raycast imports it</spa
       <div class="wrap">
         <div class="head">
           <h2>Install it</h2>
-          <p>The extension is plain JavaScript that Raycast runs as it is, so it needs no Node or npm. The install checks it, checks that Whittle answers, and has Raycast import it.</p>
+          <p>The extension is plain JavaScript that Raycast runs as it is, so it needs no Node or npm. One command checks that Whittle answers, downloads the extension, checks its SHA-256, and has Raycast import it.</p>
         </div>
         <ol class="steps">
           <li>
-            <h3>Install Whittle</h3>
-            <p>See <a href="https://filipecabaco.github.io/whittle/#install">Whittle's install</a>, then run <code>whittle setup</code>.</p>
+            <h3>Get Raycast</h3>
+            <p>From <a href="https://www.raycast.com">raycast.com</a>, and open it once.</p>
           </li>
           <li>
-            <h3>Clone this repository</h3>
-            <pre class="code">git clone https://github.com/filipecabaco/whittle-apps
-cd whittle-apps</pre>
+            <h3>Run the installer</h3>
+            <pre class="code">curl -fsSL https://filipecabaco.github.io/whittle-apps/install.sh | sh</pre>
+            <p>Without Whittle, it offers to install it first. Then run <code>whittle setup</code> for the models.</p>
           </li>
           <li>
-            <h3>Import it into Raycast</h3>
-            <pre class="code">elixir install.exs</pre>
-            <p>Raycast keeps its own copy, so run it again after pulling. If nothing opens, run Import Extension in Raycast and choose <code>raycast/</code>. <code>--dry-run</code> checks without opening Raycast.</p>
+            <h3>Say yes in Raycast</h3>
+            <p>Raycast asks to import Whittle. For the widgets, run Manage Widgets. If nothing opens, run Import Extension and choose <code>~/.local/share/whittle-apps/raycast</code>. Raycast keeps its own copy, so run the installer again to update.</p>
           </li>
         </ol>
       </div>

@@ -36,6 +36,8 @@ defmodule Site do
     # Fonts and icons. Nothing on the page comes from anywhere else.
     File.cp_r!("site/assets", "docs/assets")
     File.cp!("site/assets/brand/favicon.ico", "docs/favicon.ico")
+    # curl -fsSL https://filipecabaco.github.io/whittle-apps/install.sh | sh
+    File.cp!("site/install.sh", "docs/install.sh")
     # GitHub Pages shouldn't run it through Jekyll.
     File.write!("docs/.nojekyll", "")
     IO.puts("Built docs/index.html: #{length(manifest["commands"])} commands, #{length(manifest["widgets"] || [])} widgets.")

@@ -1,5 +1,6 @@
 # Checks the Raycast extension and builds the website on every push and pull
-# request. On main, once both pass, it puts the website on GitHub Pages:
+# request. On main, once both pass, it releases the extension and puts the
+# website, with install.sh, on GitHub Pages:
 # https://filipecabaco.github.io/whittle-apps/
 name: CI
 
@@ -32,8 +33,36 @@ jobs:
       - name: Build the website
         run: elixir site/build.exs
 
-  site:
+      - name: Check the installer parses
+        run: sh -n site/install.sh
+
+  # What site/install.sh downloads: raycast/ packed, with its SHA-256, released
+  # as v0.1.N where N is the run number, as Whittle's releases are.
+  release:
     needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Pack the Raycast extension
+        run: |
+          COPYFILE_DISABLE=1 tar -czf whittle-raycast.tar.gz --exclude .DS_Store -C raycast .
+          shasum -a 256 whittle-raycast.tar.gz > whittle-raycast.tar.gz.sha256
+
+      - name: Release it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v0.1.${GITHUB_RUN_NUMBER}" whittle-raycast.tar.gz whittle-raycast.tar.gz.sha256 \
+            --title "whittle-apps v0.1.${GITHUB_RUN_NUMBER}" \
+            --notes "The Raycast extension at ${GITHUB_SHA}. Install or update it: curl -fsSL https://filipecabaco.github.io/whittle-apps/install.sh | sh"
+
+  # After the release, so the installer it publishes always has one to download.
+  site:
+    needs: [check, release]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: macos-15
     permissions:

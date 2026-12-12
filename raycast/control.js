@@ -1,3 +1,4 @@
+const path = require("node:path");
 const { Action, ActionPanel, Color, Detail, Icon, List } = require("@raycast/api");
 const { createElement: h, useEffect, useState } = require("react");
 const { whittle } = require("./shared.js");
@@ -12,13 +13,21 @@ function settled({ model, command, target, repo, count, request }, more) {
   const args = ["run", "--json", "--model", model, "--command", more.command ?? command];
   if (more.target ?? target) args.push(`--target=${more.target ?? target}`);
   if (more.repo ?? repo) args.push(`--repo=${more.repo ?? repo}`);
-  if (count !== null) args.push("--count", String(count));
+  if (count != null) args.push("--count", String(count));
   if (more.yes) args.push("--yes");
   return [...args, "--", request];
 }
 
+// A chain of models has no command to settle: it runs again from the start, agreeing to its changes.
+function chainAgain({ model }, request, file) {
+  const args = ["run", "--json", "--model", model, "--yes"];
+  if (file) args.push("--file", path.basename(file));
+  return [...args, "--", request];
+}
+
 // What a request led to, starting from its first result, or by running something.
-function Result({ request, first, start }) {
+// `request` and `file` are what was asked, for running a chain again.
+function Result({ request, file, first, start }) {
   const [args, setArgs] = useState(first ? null : (start ?? ["run", "--json", "--", request]));
   const [result, setResult] = useState(first);
 
@@ -26,9 +35,15 @@ function Result({ request, first, start }) {
     if (!args) return;
     const stop = new AbortController();
     setResult(undefined);
-    whittle(args, { signal: stop.signal }).then(setResult, (error) => !stop.signal.aborted && setResult({ status: "error", why: error.message }));
+    whittle(args, { folder: file && path.dirname(file), signal: stop.signal }).then(
+      (next) => !stop.signal.aborted && setResult(next),
+      (error) => !stop.signal.aborted && setResult({ status: "error", why: error.message }),
+    );
     return () => stop.abort();
   }, [args]);
+
+  // A chain says which step would change something, and has no command of its own.
+  const chain = result && result.step != null && !result.command;
 
   if (!result) return h(Detail, { isLoading: true, markdown: "Working…" });
 
@@ -45,6 +60,12 @@ function Result({ request, first, start }) {
       ),
     );
 
+  if (result.status === "ask" && chain)
+    return h(Detail, {
+      markdown: `# Run this?\n\nStep ${result.step} of ${result.model} would change something:\n\n${fenced(result.shown)}\n\nRunning it agrees to this step and any later one in ${result.model}.`,
+      actions: h(ActionPanel, null, h(Action, { title: "Run It", icon: Icon.Play, onAction: () => setArgs(chainAgain(result, request, file)) })),
+    });
+
   if (result.status === "ask")
     return h(Detail, {
       markdown: `# Run this?\n\n${fenced(result.shown)}`,
@@ -53,8 +74,8 @@ function Result({ request, first, start }) {
 
   if (result.status === "error") return h(Detail, { markdown: `# Nothing ran\n\n${fenced(result.why)}` });
 
-  // No command was for it, so a model that answers did.
-  if (!result.status)
+  // No command was for it, so a model that answers did, or a chain of them finished with an answer.
+  if (!result.status || result.output === undefined)
     return h(Detail, {
       markdown: fenced(String(result.answer ?? "")),
       metadata: h(Detail.Metadata, null, h(Detail.Metadata.Label, { title: "Answered by", text: result.model })),

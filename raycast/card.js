@@ -1,6 +1,6 @@
 const { Action, ActionPanel, Color, Icon, LaunchType, Widget, launchCommand, showToast, Toast } = require("@raycast/api");
 const { createElement: h, useEffect, useState } = require("react");
-const { whittle } = require("./shared.js");
+const { same, whittle } = require("./shared.js");
 
 const warn = (item) => (item.low ? Color.Orange : undefined);
 
@@ -11,7 +11,8 @@ function Card({ slot }) {
 
   const refresh = () =>
     whittle(["widget", "draw", String(slot)]).then(
-      (next) => (setCard(next), setError(undefined)),
+      // Only a card that changed is drawn again, so a widget that ticks doesn't redraw for nothing.
+      (next) => (setCard((now) => same(now, next)), setError(undefined)),
       (problem) => setError(problem.message),
     );
 

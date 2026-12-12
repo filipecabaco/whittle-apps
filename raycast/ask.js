@@ -55,7 +55,8 @@ function Answer({ request, model, file }) {
   if (!result) return h(Detail, { isLoading: true, markdown: "Thinking…" });
   if (result.error) return h(NoAnswer, { request, why: result.error, again });
 
-  if (result.status) return h(Result, { first: result });
+  // A command, or a chain of models, which may ask before it changes something.
+  if (result.status) return h(Result, { first: result, request, file });
 
   // A fence longer than any the answer could contain, so it's shown exactly.
   const fence = "`".repeat(Math.max(3, ...(result.answer.match(/`+/g) ?? []).map((run) => run.length + 1)));
