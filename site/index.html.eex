@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>whittle-apps: small apps and widgets on Whittle</title>
+  <meta name="description" content="Small apps and widgets built on Whittle, the harness for local AI on your Mac, starting with a Raycast extension. They use only Whittle's public interfaces.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#E8D7B0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#221B14" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://filipecabaco.github.io/whittle-apps/">
+  <link rel="icon" href="favicon.ico" sizes="32x32">
+  <link rel="icon" href="assets/brand/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="whittle-apps">
+  <meta property="og:title" content="whittle-apps: small apps and widgets on Whittle">
+  <meta property="og:description" content="Small apps and widgets built on Whittle's public interfaces, starting with Raycast.">
+  <meta property="og:url" content="https://filipecabaco.github.io/whittle-apps/">
+  <link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css?v=<%= @v %>">
+  <script>
+    // Before anything is drawn, so a chosen theme doesn't flash.
+    try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+    document.documentElement.classList.add("js");
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the page</a>
+  <header class="nav">
+    <a class="brand" href="#top" aria-label="whittle-apps, back to the top">
+      <svg class="logo" viewBox="0 -2 81 19" aria-hidden="true"><path class="logo-mark" d="M0 0H10L17 7V17H0Z"/><path class="logo-chip" d="M11.6 -1.6H18.6V5.4Z"/><g transform="translate(24 0)"><path d="M0 5H2.6V14.4H4.6V8H7.2V14.4H9.2V5H11.8V14.4L9.2 17H2.6L0 14.4Z"/><path d="M13.3 2.6L15.9 0V17H13.3Z"/><path d="M15.9 5H19.3L21.9 7.6V17H19.3V7.6H15.9Z"/><path d="M23.4 5H26V17H23.4Z"/><path d="M24.7 0.2L26.3 1.8L24.7 3.4L23.1 1.8Z"/><path d="M28.7 2.6L31.3 0V14.4H33.9V17H31.3L28.7 14.4Z"/><path d="M36.6 2.6L39.2 0V14.4H41.8V17H39.2L36.6 14.4Z"/><path d="M27.5 5H41.8V7.6H27.5Z"/><path d="M43.3 2.6L45.9 0V17H43.3Z"/><path fill-rule="evenodd" d="M47.4 7.6L50 5H53.4L56 7.6V12H50V14.4H56V17H50L47.4 14.4Z M50 7.6H53.4V9.6H50Z"/></g></svg>
+      <span class="brand-sub" aria-hidden="true">apps</span>
+    </a>
+    <nav aria-label="Sections">
+      <a href="#raycast">Raycast</a>
+      <a href="#build">Build your own</a>
+      <a href="#interfaces">Interfaces</a>
+      <a href="#install">Install</a>
+    </nav>
+    <div class="nav-end">
+      <button class="theme" type="button" aria-label="Switch between light and dark" title="Light or dark">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2a8 8 0 1 0 0 16z"/><path d="M10 2a8 8 0 0 1 0 16" fill="none"/></svg>
+      </button>
+      <a class="gh" href="https://github.com/filipecabaco/whittle-apps">GitHub</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="hero-copy">
+        <h1>Small apps on Whittle.</h1>
+        <p class="lede">Apps and widgets that put <a href="https://filipecabaco.github.io/whittle/">Whittle</a>'s local models where you already work, starting with Raycast. Whittle stays the harness. The apps only use what it offers every program: the <code>whittle</code> command's JSON, MCP and ACP.</p>
+        <div class="cta">
+          <a class="button" href="#install">Install the Raycast extension</a>
+          <a class="button quiet" href="#build">Build your own</a>
+        </div>
+        <p class="fine">macOS on Apple silicon, with Whittle installed. The apps add no models and no network access of their own.</p>
+      </div>
+      <pre class="code"><button class="copy" type="button" data-copy="git clone https://github.com/filipecabaco/whittle-apps
+cd whittle-apps
+elixir install.exs">Copy</button><span class="dim"># with Whittle installed</span>
+git clone https://github.com/filipecabaco/whittle-apps
+cd whittle-apps
+elixir install.exs   <span class="dim"># checks it, then Raycast imports it</span></pre>
+    </section>
+
+    <section id="raycast" class="band cut">
+      <div class="wrap split">
+        <div class="head">
+          <h2>Raycast, first.</h2>
+          <p>Ask Whittle's agents from the launcher, run their commands, teach them what they missed, and keep what they find on four widgets. It answers faster while <code>whittle serve</code> runs.</p>
+        </div>
+        <div class="list">
+          <article class="item">
+            <div class="item-name"><h3>Commands</h3><p>From Raycast's search</p></div>
+            <div class="item-body">
+              <dl class="tools">
+                <%= for c <- @commands do %>
+                <dt><code><%= Site.h(c["title"]) %></code></dt><dd><%= Site.h(c["description"]) %></dd>
+                <% end %>
+              </dl>
+            </div>
+          </article>
+          <article class="item">
+            <div class="item-name"><h3>Widgets</h3><p>Added with Manage Widgets</p></div>
+            <div class="item-body">
+              <dl class="tools">
+                <%= for w <- @widgets do %>
+                <dt><code><%= Site.h(w["title"]) %></code></dt><dd><%= Site.h(w["description"]) %></dd>
+                <% end %>
+              </dl>
+              <p>Fill one from Raycast, or from a terminal: <code>whittle widget "battery and disk" --slot 1</code>.</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="build" class="band wood">
+      <div class="wrap split">
+        <div class="head">
+          <h2>Build your own.</h2>
+          <p>An app is any program that runs <code>whittle</code> and shows what it prints. The Raycast extension is under 800 lines of plain JavaScript, and <code>raycast/shared.js</code> is the part worth copying.</p>
+        </div>
+        <ol class="rules">
+          <li>
+            <h3>Run whittle, not a shell</h3>
+            <p>Start <code>~/.local/bin/whittle</code> with its arguments as a list, from the folder it may read. Put the request after <code>--</code>, so one that starts with a dash isn't taken as an option.</p>
+            <pre class="code">whittle run --json -- "which docker containers are running"</pre>
+          </li>
+          <li>
+            <h3>Send private text on stdin</h3>
+            <p>Other programs can see a command's arguments. <code>whittle clean --json</code> reads what to clean from stdin, and hides names, secrets and numbers before you paste it somewhere else.</p>
+          </li>
+          <li>
+            <h3>Read the JSON, and the exit</h3>
+            <p>A model's answer is <code>{model, answer}</code>. A command says its <code>status</code>: <code>done</code>, <code>ask</code> when it would change something, or <code>choose</code>. When it fails, Whittle exits non-zero and says why on stderr.</p>
+          </li>
+          <li>
+            <h3>Ask before anything changes</h3>
+            <p>On <code>ask</code>, show what would run, from <code>shown</code>, and run it again with <code>--yes</code> only once someone agrees.</p>
+          </li>
+          <li>
+            <h3>Talk to Whittle and nothing else</h3>
+            <p>An app runs outside Whittle's sandbox, so it reaches no other host. <code>elixir scripts/check-raycast.exs</code> checks the extension for that.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="interfaces" class="band cut">
+      <div class="wrap">
+        <div class="head">
+          <h2>What Whittle keeps stable.</h2>
+          <p>These are Whittle's public side. Fields may be added, but none is renamed or removed. Its README has every field.</p>
+        </div>
+        <div class="list">
+          <article class="item">
+            <div class="item-name"><h3>The command</h3><p><code>--json</code> for programs</p></div>
+            <div class="item-body">
+              <dl class="tools">
+                <dt><code>run --json</code></dt><dd>Answer a request, or run a model's command. <code>--model</code>, <code>--file</code>, <code>--command</code>, <code>--yes</code>.</dd>
+                <dt><code>list --json</code></dt><dd>Every model: name, about, kind and whether it's a draft.</dd>
+                <dt><code>clean --json</code></dt><dd>The text on stdin, with private things hidden.</dd>
+                <dt><code>retro --json</code></dt><dd>Requests no model was right for. <code>retro teach</code>, <code>retro new</code> and <code>retro forget</code> act on them.</dd>
+                <dt><code>widget</code></dt><dd>Four widget slots: fill one with <code>--json --slot N</code>, and <code>slots</code>, <code>draw N</code>, <code>clear N</code>.</dd>
+              </dl>
+            </div>
+          </article>
+          <article class="item">
+            <div class="item-name"><h3>MCP</h3><p>For agents</p></div>
+            <div class="item-body">
+              <p><code>whittle mcp</code>: <code>small_model</code>, <code>local_agent</code>, <code>pick_model</code> and <code>list_models</code>.</p>
+            </div>
+          </article>
+          <article class="item">
+            <div class="item-name"><h3>ACP</h3><p>For editors and chat apps</p></div>
+            <div class="item-body">
+              <p><code>whittle acp</code>: Whittle as an agent. Each prompt goes to the smallest agent that does it, and the rest to the large model.</p>
+            </div>
+          </article>
+          <article class="item">
+            <div class="item-name"><h3>serve</h3><p>On this Mac only</p></div>
+            <div class="item-body">
+              <p><code>whittle serve</code> listens at 127.0.0.1:4748, and answers only requests that carry the key in <code>~/.whittle/serve-key</code>. Apps can leave it to <code>whittle</code>, which uses it when it's running.</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="install" class="band ink">
+      <div class="wrap">
+        <div class="head">
+          <h2>Install it</h2>
+          <p>The extension is plain JavaScript that Raycast runs as it is, so it needs no Node or npm. The install checks it, checks that Whittle answers, and has Raycast import it.</p>
+        </div>
+        <ol class="steps">
+          <li>
+            <h3>Install Whittle</h3>
+            <p>See <a href="https://filipecabaco.github.io/whittle/#install">Whittle's install</a>, then run <code>whittle setup</code>.</p>
+          </li>
+          <li>
+            <h3>Clone this repository</h3>
+            <pre class="code">git clone https://github.com/filipecabaco/whittle-apps
+cd whittle-apps</pre>
+          </li>
+          <li>
+            <h3>Import it into Raycast</h3>
+            <pre class="code">elixir install.exs</pre>
+            <p>Raycast keeps its own copy, so run it again after pulling. If nothing opens, run Import Extension in Raycast and choose <code>raycast/</code>. <code>--dry-run</code> checks without opening Raycast.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-in">
+      <svg class="logo" viewBox="0 -2 81 19" aria-hidden="true"><path class="logo-mark" d="M0 0H10L17 7V17H0Z"/><path class="logo-chip" d="M11.6 -1.6H18.6V5.4Z"/><g transform="translate(24 0)"><path d="M0 5H2.6V14.4H4.6V8H7.2V14.4H9.2V5H11.8V14.4L9.2 17H2.6L0 14.4Z"/><path d="M13.3 2.6L15.9 0V17H13.3Z"/><path d="M15.9 5H19.3L21.9 7.6V17H19.3V7.6H15.9Z"/><path d="M23.4 5H26V17H23.4Z"/><path d="M24.7 0.2L26.3 1.8L24.7 3.4L23.1 1.8Z"/><path d="M28.7 2.6L31.3 0V14.4H33.9V17H31.3L28.7 14.4Z"/><path d="M36.6 2.6L39.2 0V14.4H41.8V17H39.2L36.6 14.4Z"/><path d="M27.5 5H41.8V7.6H27.5Z"/><path d="M43.3 2.6L45.9 0V17H43.3Z"/><path fill-rule="evenodd" d="M47.4 7.6L50 5H53.4L56 7.6V12H50V14.4H56V17H50L47.4 14.4Z M50 7.6H53.4V9.6H50Z"/></g></svg>
+      <p>Apps on Whittle. The models run on your Mac, with the network off.</p>
+      <a href="https://filipecabaco.github.io/whittle/">Whittle</a>
+      <a href="https://github.com/filipecabaco/whittle-apps">GitHub</a>
+    </div>
+  </footer>
+  <script src="app.js?v=<%= @v %>"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+node_modules/
+.DS_Store
+# Built by site/build.exs, and by CI for GitHub Pages.
+/docs/

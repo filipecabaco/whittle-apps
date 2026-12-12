@@ -1,0 +1,61 @@
+# Checks the Raycast extension and builds the website on every push and pull
+# request. On main, once both pass, it puts the website on GitHub Pages:
+# https://filipecabaco.github.io/whittle-apps/
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    # As Whittle's CI: Erlang, Elixir and Node from mise.toml.
+    runs-on: macos-15
+    steps:
+      # node24, checked for v7 on 2026-12-12.
+      - uses: actions/checkout@v7
+
+      # node24, checked for v5 on 2026-12-12.
+      - uses: jdx/mise-action@v5
+
+      - name: Check the Raycast extension
+        run: elixir scripts/check-raycast.exs
+
+      - name: Build the website
+        run: elixir site/build.exs
+
+  site:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: jdx/mise-action@v5
+
+      - name: Build the website into docs/
+        run: elixir site/build.exs
+
+      # Composite, and its upload-artifact v7.0.0 is node24, checked for v5 on 2026-12-12.
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs
+
+      # node24, checked for v5 on 2026-12-12.
+      - id: deploy
+        uses: actions/deploy-pages@v5
