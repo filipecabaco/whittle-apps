@@ -78,9 +78,10 @@ defmodule WhittleAppsTest do
       assert {:ok, %{"block" => "paste"}} = Apps.make("hide private things")
     end
 
-    test "with no model for it, nothing is made, and it says what to do" do
+    test "with no small model for it and no large model to ask, nothing is made, and it says what to do" do
       assert {:error, why} = Apps.make("write me a poem")
-      assert why =~ "No model on this Mac takes that"
+      assert why =~ "No small model takes that"
+      assert why =~ "whittle large add"
       assert Apps.list() == []
     end
 

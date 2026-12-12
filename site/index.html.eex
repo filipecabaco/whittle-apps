@@ -127,7 +127,7 @@ curl -fsSL https://filipecabaco.github.io/whittle-apps/install.sh | sh</pre>
       <div class="wrap split">
         <div class="head">
           <h2>Micro apps.</h2>
-          <p>Describe a small app, and <code>whittle-apps micro</code> makes it on a model on this Mac. It writes no code: Whittle picks the model, as it would for any request, and the model's kind picks one of three tested blocks. Each app is a page at <code>127.0.0.1:4749</code> that asks that one model, and nothing else.</p>
+          <p>Describe a small app, and <code>whittle-apps micro</code> makes it on a model on this Mac. It writes no code: Whittle picks the model, as it would for any request, and the model's kind picks one of three tested blocks. When a description is too long for Whittle to sort, its large model picks the small model and the short request to send it, or answers in the app itself when no small model can. Each app is a page at <code>127.0.0.1:4749</code> that asks that one model, and nothing else.</p>
           <pre class="code">whittle-apps micro make "which docker containers are running" --name containers
 whittle-apps micro open containers</pre>
         </div>

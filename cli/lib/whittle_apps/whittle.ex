@@ -54,7 +54,8 @@ defmodule WhittleApps.Whittle do
     end
   end
 
-  defp program do
+  @doc "Where whittle is, or nil."
+  def program do
     System.find_executable("whittle") ||
       Enum.find([Path.expand("~/.local/bin/whittle")], &File.exists?/1)
   end

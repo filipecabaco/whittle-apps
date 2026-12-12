@@ -16,7 +16,7 @@ defmodule WhittleApps.Apps do
   (`WhittleApps.Design`); `plain: true` keeps the block's own look.
   """
 
-  alias WhittleApps.{Design, Kit, Whittle}
+  alias WhittleApps.{Design, Kit, Large, Route, Whittle}
 
   @blocks ~w(board ask paste)
   @name ~r/^[a-z0-9][a-z0-9-]{0,39}$/
@@ -41,13 +41,17 @@ defmodule WhittleApps.Apps do
          {:ok, name} <- name(opts[:name] || slug(request)),
          :ok <- free(name),
          :ok <- if(opts[:view], do: Kit.check(opts[:view]), else: :ok),
-         {:ok, model} <- picked(request, opts[:model]),
+         {:ok, model, asks, note} <- picked(request, opts[:model]),
          {:ok, kind} <- kind(model),
          {:ok, block} <- block(opts[:as], kind) do
       app = %{
         "name" => name,
         "title" => opts[:title] || sentence(request),
-        "request" => request,
+        # What the app sends its model; "described" keeps the words it was made from, when they differ.
+        "request" => asks,
+        "described" => if(asks != request, do: request),
+        # What the model said when it was tried, if it can't run yet, such as Linear not being connected.
+        "note" => note,
         "model" => model,
         "kind" => kind,
         "block" => block,
@@ -120,7 +124,22 @@ defmodule WhittleApps.Apps do
   `"text"` (what was pasted), `"settle"` (what an earlier answer settled, such
   as which container) and `"yes"` (someone agreed to a change).
   """
-  def run(app, params \\ %{}) do
+  def run(app, params \\ %{})
+
+  # On the large model, the app's request says what it's for, and what was typed or pasted follows.
+  def run(%{"model" => "large"} = app, params) do
+    typed = [params["input"], params["text"]] |> Enum.filter(&(is_binary(&1) and String.trim(&1) != "")) |> Enum.join("\n\n")
+
+    if app["block"] != "board" and typed == "" do
+      {:error, "Type something first."}
+    else
+      prompt = if typed == "", do: app["request"], else: "#{app["request"]}\n\n#{typed}"
+
+      with {:ok, answer} <- Large.ask(prompt), do: {:ok, %{"model" => "large", "answer" => answer}}
+    end
+  end
+
+  def run(app, params) do
     with {:ok, request} <- request(app, params), {:ok, settle} <- settle(params["settle"]) do
       args = ["run", "--json", "--model", app["model"]] ++ settle ++ if(params["yes"] == true, do: ["--yes"], else: [])
 
@@ -203,25 +222,22 @@ defmodule WhittleApps.Apps do
       else: :ok
   end
 
-  # What Whittle would do with it, as it would decide for any request.
-  defp picked(_, model) when is_binary(model), do: {:ok, model}
+  # What Whittle would do with it, as it would decide for any request: the model,
+  # and what to send it. When Whittle's sorting finds no small model, the large
+  # model finds one (WhittleApps.Route), or the app is built on the large model.
+  defp picked(request, model) when is_binary(model), do: {:ok, model, request, nil}
 
   defp picked(request, nil) do
     case Whittle.run(["run", "--why", "--json", "--", request]) do
-      {:ok, %{"model" => model}} when is_binary(model) ->
-        {:ok, model}
-
-      {:ok, %{"why" => why}} ->
-        {:error,
-         "No model on this Mac takes that. Whittle says: #{why}\nA micro app is built on a model that does. Ask it with whittle run, then teach or start one with whittle retro."}
-
-      {:ok, _} ->
-        {:error, "Whittle didn't say which model takes that."}
-
-      error ->
-        error
+      {:ok, %{"model" => model}} when is_binary(model) -> {:ok, model, request, nil}
+      {:ok, %{"why" => _}} -> Route.find(request)
+      {:ok, _} -> {:error, "Whittle didn't say which model takes that."}
+      error -> error
     end
   end
+
+  # The large model is Whittle's, through ACP; it's there if one was added with whittle large add.
+  defp kind("large"), do: {:ok, "large"}
 
   defp kind(model) do
     case Whittle.run(["list", "--json"]) do

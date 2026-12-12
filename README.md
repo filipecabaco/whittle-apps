@@ -39,7 +39,7 @@ whittle-apps micro open containers                 # serves it at http://127.0.0
 whittle-apps micro list
 ```
 
-Making one writes no code. Whittle picks the model, with `whittle run --why --json`, as it would for any request; with none for it, nothing is made, and it says to teach or start a model with `whittle retro`. The model's kind picks one of three tested blocks, which `--as` overrides:
+Making one writes no code. Whittle picks the model, with `whittle run --why --json`, as it would for any request. The model's kind picks one of three tested blocks, which `--as` overrides:
 
 - `board`, for a model that runs commands (`cli`): runs the request it was made from, and again every 30 seconds (`--every`).
 - `ask`, for a model that answers (`text`, `writer`, `chain`): what you type goes to it.
@@ -52,6 +52,21 @@ A board's page is designed from its first answer. While it's made, whittle-apps 
 - No rows, an error, or a question: the block's own look.
 
 The page fills the same design with every new answer. `whittle-apps micro design NAME` designs it again from what the model answers now, and `--plain` keeps the block's look.
+
+### Large models
+
+Whittle sorts a request by comparing it with short ones each model takes, such as "my linear issues", so a long description of an app finds no small model. Then whittle-apps asks Whittle's large model (the one `whittle large` lists as the default), through `whittle acp`:
+
+```sh
+whittle-apps micro make "Linear counter with all the tasks assigned to me and their state if they are not done, cancelled, duplicated, etc" --name linear-tracker
+# Made linear-tracker, a board that runs every 30 seconds, asking linear with "my linear issues", as the large model put it.
+```
+
+- The large model reads the description and Whittle's small models, each with a request it takes, and says which model and what short request to send it. That request is run on that model once, and kept only if the model takes it. If the model turns it down, what it said (often the commands it has) goes back to the large model once.
+- A model that takes it but can't run yet, such as Linear before `whittle connect linear`, is kept, and `make` says what to do. Then `whittle-apps micro design NAME` designs its page from real data.
+- When no small model can do it, the app asks the large model itself: what you type, or paste, goes to it after the app's own words. `--model large` builds on the large model without asking which.
+
+The large model only gets words: whittle-apps offers it no files, no terminal and no tools, in a session with an empty folder. Each call starts `whittle acp` and stops it when it's answered, so nothing is left running. It needs a large model added with `whittle large add`; without one, `make` says so. Whittle starts its engine when it's wanted, so the first answer can take a while.
 
 ### Components and themes
 
@@ -94,7 +109,7 @@ elixir scripts/check-raycast.exs
 
 `whittle run --json` (with `--model`, `--file`, `--command`, and `--yes` once someone agrees; a chain of models answers with `status` and `answer`, or asks with `step` and `shown`), `list --json`, `clean --json` (text on stdin), `retro --json`, `retro teach`, `retro forget`, `retro new`, and `widget --json --slot N`, `widget slots`, `widget draw N`, `widget clear N`. Whittle's README documents these as stable for apps.
 
-`whittle-apps micro` uses `run --json` (with `--model`, `--file`, `--command`, `--target`, `--repo`, `--count` and `--yes`), `list --json`, and `run --why --json`, `{model, why, needs}`, to decide which model an app asks. Whittle's README doesn't list `--why --json` as stable yet.
+`whittle-apps micro` uses `run --json` (with `--model`, `--file`, `--command`, `--target`, `--repo`, `--count` and `--yes`), `list --json`, and `run --why --json`, `{model, why, needs}`, to decide which model an app asks, and `whittle acp` for the large model: its session lists the small models, each with a request it takes, and a prompt that starts with `/large` goes to the large model. Whittle's README doesn't list `--why --json` as stable yet.
 
 ## The website
 

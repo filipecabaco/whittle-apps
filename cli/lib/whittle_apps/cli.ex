@@ -21,13 +21,15 @@ defmodule WhittleApps.CLI do
   whittle-apps micro makes micro apps: small pages that each ask one of Whittle's
   models on this Mac. Making one writes no code: Whittle picks the model, and
   the model's kind picks how the app looks. A board's page is designed from
-  what its model first answers.
+  what its model first answers. When Whittle's sorting finds no small model,
+  its large model picks one and the short request to send it, or, if none can,
+  the app asks the large model itself.
 
     whittle-apps micro make "REQUEST"   make an app, such as "which docker containers are running"
         --name NAME                     what to call it (lowercase, numbers, dashes)
         --as board|ask|paste            how it looks: board runs the request and again every so often,
                                         ask takes what you type, paste takes text you paste
-        --model NAME                    which model, rather than the one Whittle picks
+        --model NAME                    which model, rather than the one Whittle picks (large: Whittle's large model)
         --every SECONDS                 how often a board runs again (30)
         --view FILE                     how it looks, as a tree of components (- reads it from stdin)
         --plain                         keep the block's look, rather than design a board's page
@@ -144,7 +146,7 @@ defmodule WhittleApps.CLI do
             do: {:ok, JSON.encode!(app)},
             else:
               {:ok,
-               "Made #{app["name"]}, #{looks(app)}, asking #{app["model"]}.#{designed(app)}\nOpen it: whittle-apps micro open #{app["name"]}"}
+               "Made #{app["name"]}, #{looks(app)}, asking #{app["model"]}#{routed(app)}.#{designed(app)}#{note(app)}\nOpen it: whittle-apps micro open #{app["name"]}"}
         end
 
       _ ->
@@ -248,6 +250,14 @@ defmodule WhittleApps.CLI do
       _ -> {:error, "Couldn't read #{file}."}
     end
   end
+
+  defp routed(%{"described" => d, "request" => r}) when is_binary(d), do: " with \"#{r}\", as the large model put it"
+  defp routed(_), do: ""
+
+  defp note(%{"note" => note, "name" => name}) when is_binary(note),
+    do: "\nIt can't run yet. #{note}\nThen design its page from real data: whittle-apps micro design #{name}"
+
+  defp note(_), do: ""
 
   defp designed(%{"designed" => about}), do: " Its page shows #{about}."
   defp designed(_), do: ""
