@@ -10,6 +10,11 @@ listen = [4749]
 [process]
 allow = ["whittle", "/usr/bin/open"]
 
+# Where it's run from, read-only, for a view given as a file: --view FILE, view NAME FILE, check FILE.
+[[mounts]]
+host = "$PWD"
+ro = true
+
 # Each app is one small JSON file, kept here.
 [[mounts]]
 host = "~/.local/share/whittle-apps"

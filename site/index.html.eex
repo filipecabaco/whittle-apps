@@ -116,6 +116,10 @@ whittle-micro open docker-containers</pre>
             <p>For a model that reads text, such as the leak guard or jq. The text goes to Whittle as a file in a folder of its own, removed afterwards.</p>
           </li>
           <li>
+            <h3>Made of components</h3>
+            <p>Every page is a tree of components, like shadcn/ui's: cards, tabs, tables, stats, badges, alerts, fields and buttons. Give an app your own tree with <code>whittle-micro view</code>. Pages follow the system's light or dark setting, or keep the one you pick.</p>
+          </li>
+          <li>
             <h3>Asks before it changes anything</h3>
             <p>When a command would change something, the app shows what would run and waits for you. The page only works from this Mac, with a key the server makes each time it starts.</p>
           </li>

@@ -14,11 +14,20 @@ defmodule WhittleMicro.CLI do
                                     ask takes what you type, paste takes text you paste
         --model NAME                which model, rather than the one Whittle picks
         --every SECONDS             how often a board runs again (30)
+        --view FILE                 how it looks, as a tree of components (- reads it from stdin)
         --json                      print the app as JSON
     whittle-micro list [--json]     every app
     whittle-micro open NAME         open an app in the browser, starting the server if it isn't running
     whittle-micro serve             serve every app at http://127.0.0.1:4749 (--idle MINUTES, 0: never stop)
     whittle-micro remove NAME       forget an app
+
+  How apps look: a tree of components, like shadcn/ui's, that any app can use.
+    whittle-micro components [--json]   every component, its props and an example
+    whittle-micro view NAME             an app's tree, as JSON
+    whittle-micro view NAME FILE        give an app a new tree (- reads it from stdin), checked first
+    whittle-micro check FILE            check a tree without keeping it
+    The gallery, with System, Light and Dark: http://127.0.0.1:4749/kit
+
     whittle-micro version
   """
 
@@ -43,9 +52,12 @@ defmodule WhittleMicro.CLI do
   defp run([version]) when version in ["version", "--version"], do: {:ok, to_string(Application.spec(:whittle_micro, :vsn))}
 
   defp run(["make" | rest]) do
-    case OptionParser.parse(rest, strict: [name: :string, as: :string, model: :string, every: :integer, title: :string, json: :boolean]) do
+    case OptionParser.parse(rest,
+           strict: [name: :string, as: :string, model: :string, every: :integer, title: :string, view: :string, json: :boolean]
+         ) do
       {opts, [request], []} ->
-        with {:ok, app} <- Apps.make(request, opts) do
+        with {:ok, view} <- if(opts[:view], do: tree(opts[:view]), else: {:ok, nil}),
+             {:ok, app} <- Apps.make(request, Keyword.put(opts, :view, view)) do
           if opts[:json],
             do: {:ok, JSON.encode!(app)},
             else: {:ok, "Made #{app["name"]}, #{looks(app)}, asking #{app["model"]}.\nOpen it: whittle-micro open #{app["name"]}"}
@@ -57,6 +69,30 @@ defmodule WhittleMicro.CLI do
   end
 
   defp run(["list", "--json"]), do: {:ok, JSON.encode!(Apps.list())}
+
+  defp run(["components", "--json"]), do: {:ok, JSON.encode!(WhittleMicro.Kit.catalog())}
+
+  defp run(["components"]) do
+    lines =
+      for c <- WhittleMicro.Kit.catalog() do
+        props = c["props"] |> Map.keys() |> Enum.sort() |> Enum.join(", ")
+
+        "#{String.pad_trailing(c["name"], 11)} #{c["about"]}#{if props != "", do: "\n            props: #{props}"}#{if c["children"], do: " (takes children)"}"
+      end
+
+    {:ok, Enum.join(lines, "\n") <> "\n\nAs JSON, with examples: whittle-micro components --json. Drawn: http://127.0.0.1:4749/kit"}
+  end
+
+  defp run(["view", name]), do: with({:ok, app} <- Apps.get(name), do: {:ok, JSON.encode!(app["view"])})
+
+  defp run(["view", name, file]) do
+    with {:ok, view} <- tree(file),
+         {:ok, app} <- Apps.put_view(name, view),
+         do: {:ok, "#{app["name"]} looks new. Reload its page to see it."}
+  end
+
+  defp run(["check", file]),
+    do: with({:ok, view} <- tree(file), :ok <- WhittleMicro.Kit.check(view), do: {:ok, "It's a view the kit can draw."})
 
   defp run(["list"]) do
     case Apps.list() do
@@ -103,6 +139,19 @@ defmodule WhittleMicro.CLI do
 
       {:error, _} ->
         {:error, "Something else is using port #{port}. Stop it, or serve on another with --port."}
+    end
+  end
+
+  # A tree of components from a file, or from stdin with -.
+  defp tree(file) do
+    read = if file == "-", do: {:ok, IO.read(:stdio, :eof)}, else: File.read(file)
+
+    with {:ok, body} when is_binary(body) <- read, {:ok, tree} <- JSON.decode(body) do
+      {:ok, tree}
+    else
+      {:error, %JSON.DecodeError{}} -> {:error, "#{file} isn't JSON."}
+      {:error, reason} when is_atom(reason) -> {:error, "Couldn't read #{file}: #{:file.format_error(reason)}"}
+      _ -> {:error, "Couldn't read #{file}."}
     end
   end
 

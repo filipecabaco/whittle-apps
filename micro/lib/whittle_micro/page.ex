@@ -1,73 +1,108 @@
 defmodule WhittleMicro.Page do
   @moduledoc """
-  The pages: a list of apps, and each app. Plain HTML with a little script, in
-  Whittle's colours. What Whittle answers is only ever put on the page as text.
+  The pages: the list of apps, each app, and the kit's gallery. Each is plain
+  HTML that loads `/kit.css` and `/kit.js`, with what it shows as JSON the kit
+  reads. Every page has the System, Light and Dark switch at the top.
   """
+
+  alias WhittleMicro.Kit
+
+  @external_resource Path.expand("../../priv/kit/kit.css", __DIR__)
+  @external_resource Path.expand("../../priv/kit/kit.js", __DIR__)
+  @css File.read!(Path.expand("../../priv/kit/kit.css", __DIR__))
+  @js File.read!(Path.expand("../../priv/kit/kit.js", __DIR__))
+
+  def css, do: @css
+  def js, do: @js
+
+  # Sets the theme before anything is drawn, so a dark page never flashes light.
+  @early ~s|<script>try{var t=localStorage.getItem("whittle-micro-theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>|
 
   def index(apps) do
     rows =
       for app <- apps do
-        ~s(<li><a href="/a/#{h(app["name"])}"><b>#{h(app["title"])}</b><span>#{h(app["block"])} · #{h(app["model"])}</span></a></li>)
+        ~s(<li><a href="/a/#{h(app["name"])}"><span><b>#{h(app["title"])}</b></span><span class="k-badge secondary">#{h(app["model"])}</span></a></li>)
       end
 
-    empty = ~s(<p class="dim">No apps yet. Make one: <code>whittle-micro make "which docker containers are running"</code></p>)
+    empty =
+      ~s(<div class="k-empty"><p class="k-empty-title">No apps yet</p><p>Make one: <code>whittle-micro make "my docker containers"</code></p></div>)
 
-    page("Micro apps", """
-    <header><h1>Micro apps</h1><p class="dim">Small apps on the models on this Mac. Each asks one Whittle model.</p></header>
-    #{if apps == [], do: empty, else: ~s(<ul class="apps">#{Enum.join(rows)}</ul>)}
+    page("Micro apps", nil, """
+    <div class="k-head"><h1>Micro apps</h1><p>Small apps on the models on this Mac. Each asks one Whittle model. <a href="/kit">The components</a></p></div>
+    #{if apps == [], do: empty, else: ~s(<ul class="k-apps">#{Enum.join(rows)}</ul>)}
     """)
   end
 
-  def missing(why), do: page("Not found", ~s(<header><h1>Not found</h1><p>#{h(why)}</p><p><a href="/">All apps</a></p></header>))
+  def missing(why), do: page("Not found", "/", ~s(<div class="k-head"><h1>Not found</h1><p>#{h(why)}</p></div>))
 
   def app(app, key) do
-    # Inside <script>, so "<" is written as \\u003c, which JSON reads back as it was.
-    data = %{app: app, key: key} |> JSON.encode!() |> String.replace("<", "\\u003c")
-
-    controls =
-      case app["block"] do
-        "board" ->
-          ~s(<div class="bar"><button id="go">Run again</button><span class="dim" id="when"></span></div>)
-
-        "ask" ->
-          ~s(<form id="form" class="bar"><input id="input" autocomplete="off" autofocus placeholder="#{h(placeholder(app))}" aria-label="Request"><button>Ask</button></form>)
-
-        "paste" ->
-          """
-          <form id="form" class="stack">
-            <textarea id="text" rows="8" placeholder="Paste text here" aria-label="Text"></textarea>
-            <div class="bar"><input id="input" value="#{h(app["request"])}" aria-label="What to do with it"><button>Run</button></div>
-          </form>
-          """
-      end
-
-    page(app["title"], """
-    <header>
-      <p class="crumb"><a href="/">Micro apps</a></p>
+    page(app["title"], "/", """
+    <div class="k-head">
       <h1>#{h(app["title"])}</h1>
-      <p class="dim">Asks <b>#{h(app["model"])}</b>, on this Mac. Read what it gives you: small models get things wrong.</p>
-    </header>
-    #{controls}
-    <section id="out" aria-live="polite"></section>
-    <script type="application/json" id="data">#{data}</script>
-    <script>#{script()}</script>
+      <p>Asks <b>#{h(app["model"])}</b>, on this Mac.</p>
+    </div>
+    <div id="app" class="k-root"></div>
+    #{data(%{app: app, key: key})}
     """)
   end
 
-  defp placeholder(%{"model" => "timezone"}), do: "3pm in tokyo in lisbon"
-  defp placeholder(app), do: app["request"]
+  @doc "Every component, drawn from its example, with a made-up answer for the ones that show one."
+  def gallery do
+    sample = %{
+      "status" => "done",
+      "model" => "docker",
+      "shown" => "docker ps",
+      "output" => "",
+      "view" => %{
+        "rows" => [
+          %{"title" => "web", "subtitle" => "nginx:1.27", "tag" => "Up 3 hours"},
+          %{"title" => "db", "subtitle" => "postgres:17", "tag" => "Exited (1)"}
+        ]
+      }
+    }
 
-  defp page(title, body) do
+    items =
+      for c <- Kit.catalog(), c["example"] do
+        %{name: c["name"], about: c["about"], view: [c["example"]], result: if(c["name"] in ["result", "updated"], do: sample)}
+      end
+
+    body =
+      items
+      |> Enum.with_index()
+      |> Enum.map_join(fn {item, i} ->
+        ~s(<section class="k-gallery-item"><h2>#{h(item.name)}</h2><p>#{h(item.about)}</p><div id="ex-#{i}" class="k-root"></div></section>)
+      end)
+
+    page("Components", "/", """
+    <div class="k-head"><h1>Components</h1><p>What micro apps are built from. See them as data: <code>whittle-micro components</code></p></div>
+    <div class="k-gallery">#{body}</div>
+    #{data(%{gallery: items})}
+    """)
+  end
+
+  # Inside <script>, so "<" is written as \\u003c, which JSON reads back as it was.
+  defp data(value),
+    do: ~s(<script type="application/json" id="kit-data">#{value |> JSON.encode!() |> String.replace("<", "\\u003c")}</script>)
+
+  defp page(title, back, body) do
+    crumb = if back, do: ~s(<p class="k-crumb"><a href="#{back}">Micro apps</a></p>), else: ~s(<p class="k-crumb">whittle-micro</p>)
+
     """
     <!doctype html>
     <html lang="en">
     <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
     <title>#{h(title)} · Whittle</title>
-    <style>#{css()}</style>
+    #{@early}
+    <link rel="stylesheet" href="/kit.css">
+    <script src="/kit.js" defer></script>
     </head>
-    <body><main>#{body}</main></body>
+    <body><main>
+    <div class="k-top">#{crumb}<div data-kit-theme></div></div>
+    #{body}
+    </main></body>
     </html>
     """
   end
@@ -82,132 +117,5 @@ defmodule WhittleMicro.Page do
     |> String.replace(">", "&gt;")
     |> String.replace("\"", "&quot;")
     |> String.replace("'", "&#39;")
-  end
-
-  # Whittle's palette, from its DESIGN.md: wood by day, walnut by night.
-  defp css do
-    """
-    :root{--cut:#F5EEDF;--raised:#FBF8F1;--sunk:#EFE5CF;--grain:#D3BF94;--ink:#1E1B16;--ink-2:#5A5040;--chalk:#1F45E0;--on-chalk:#FFF;--bad:#B42318;--good:#1F7A3A;--wait:#9A6700;color-scheme:light dark}
-    @media (prefers-color-scheme:dark){:root{--cut:#17130F;--raised:#2E251B;--sunk:#382E22;--grain:#3A3024;--ink:#F1E8D6;--ink-2:#B9AA90;--chalk:#7D97FF;--on-chalk:#17130F;--bad:#FF8A80;--good:#7BD88F;--wait:#F2C14E}}
-    *{box-sizing:border-box}
-    body{margin:0;background:var(--cut);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-    main{max-width:760px;margin:0 auto;padding:40px 20px 80px}
-    h1{font-size:26px;line-height:1.2;margin:4px 0 6px;letter-spacing:-.01em}
-    a{color:var(--chalk)}
-    .dim,.crumb{color:var(--ink-2)}.crumb{margin:0;font-size:13px}
-    code,pre,input,textarea{font:13px/1.5 ui-monospace,"JetBrains Mono",Menlo,monospace}
-    header{margin-bottom:20px}
-    .bar{display:flex;gap:8px;align-items:center;margin:0 0 14px}.stack{display:grid;gap:8px;margin-bottom:14px}.stack .bar{margin:0}
-    input,textarea{flex:1;width:100%;padding:9px 11px;border:1px solid var(--grain);border-radius:6px;background:var(--raised);color:var(--ink)}
-    input:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--chalk);outline-offset:2px}
-    button{padding:9px 14px;border:0;border-radius:6px;background:var(--chalk);color:var(--on-chalk);font-weight:600;cursor:pointer}
-    button.quiet{background:var(--sunk);color:var(--ink)}button:disabled{opacity:.55;cursor:default}
-    pre{margin:0;padding:14px;background:var(--raised);border:1px solid var(--grain);border-radius:6px;white-space:pre-wrap;word-break:break-word}
-    .card{padding:14px;background:var(--raised);border:1px solid var(--grain);border-radius:6px;margin-bottom:10px}
-    .card h2{font-size:16px;margin:0 0 8px}
-    .rows{list-style:none;margin:0;padding:0;border:1px solid var(--grain);border-radius:6px;background:var(--raised)}
-    .rows li{display:flex;gap:12px;align-items:baseline;padding:10px 14px;border-top:1px solid var(--grain)}.rows li:first-child{border-top:0}
-    .rows .t{font-weight:600}.rows .s{color:var(--ink-2);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .group{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-2);margin:16px 0 6px}
-    .tag{font-size:12px;padding:1px 8px;border-radius:999px;background:var(--sunk);white-space:nowrap}.tag.good{color:var(--good)}.tag.bad{color:var(--bad)}.tag.wait{color:var(--wait)}
-    .meta{font-size:12px;color:var(--ink-2);margin-top:8px}
-    .error{color:var(--bad)}
-    .apps{list-style:none;padding:0;margin:0;display:grid;gap:8px}
-    .apps a{display:flex;justify-content:space-between;gap:12px;padding:12px 14px;background:var(--raised);border:1px solid var(--grain);border-radius:6px;color:var(--ink);text-decoration:none}
-    .apps span{color:var(--ink-2);font-size:13px}
-    @media (prefers-reduced-motion:no-preference){button{transition:filter .15s}button:hover:not(:disabled){filter:brightness(1.08)}}
-    """
-  end
-
-  defp script do
-    ~S"""
-    const { app, key } = JSON.parse(document.getElementById("data").textContent);
-    const out = document.getElementById("out");
-    const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = String(text); return n; };
-    let busy = false, waiting = false, timer;
-
-    async function run(extra = {}) {
-      const body = { ...extra };
-      const input = document.getElementById("input"), text = document.getElementById("text");
-      if (input && body.input === undefined) body.input = input.value;
-      if (text) body.text = text.value;
-      busy = true; buttons(true);
-      if (!out.firstChild) out.replaceChildren(el("p", "dim", "Working…"));
-      try {
-        const reply = await fetch(location.pathname + "/run", { method: "POST", headers: { "content-type": "application/json", "x-micro-key": key }, body: JSON.stringify(body) });
-        show(await reply.json(), body);
-      } catch (e) {
-        show({ status: "error", why: "whittle-micro isn't running. Start it again: whittle-micro open " + app.name }, body);
-      } finally { busy = false; buttons(false); stamp(); }
-    }
-
-    const buttons = (off) => document.querySelectorAll("button").forEach((b) => (b.disabled = off));
-    const stamp = () => { const w = document.getElementById("when"); if (w) w.textContent = "Updated " + new Date().toLocaleTimeString(); };
-    // What an answer settled, sent back so the next run carries on from it.
-    const settled = (r) => ({ command: r.command, target: r.target, repo: r.repo, count: r.count });
-
-    function show(r, sent) {
-      waiting = false;
-      if (r.status === "error") return out.replaceChildren(el("p", "error", r.why));
-      if (r.status === "choose") {
-        waiting = true;
-        const card = el("div", "card"); card.append(el("h2", null, "Which one?"));
-        const bar = el("div", "bar"); bar.style.flexWrap = "wrap";
-        for (const name of r.names) {
-          const b = el("button", "quiet", name);
-          b.onclick = () => run({ input: sent.input, settle: { ...settled(r), [r.choosing]: name } });
-          bar.append(b);
-        }
-        card.append(bar); return out.replaceChildren(card);
-      }
-      if (r.status === "ask") {
-        waiting = true;
-        const card = el("div", "card");
-        card.append(el("h2", null, r.step != null ? `Step ${r.step} would change something. Run it?` : "This would change something. Run it?"), el("pre", null, r.shown));
-        if (r.step != null) card.append(el("p", "meta", "Running it agrees to this step and any later one."));
-        const bar = el("div", "bar"); bar.style.marginTop = "10px";
-        const yes = el("button", null, "Run it"); yes.onclick = () => run({ input: sent.input, settle: settled(r), yes: true });
-        const no = el("button", "quiet", "Don't"); no.onclick = () => out.replaceChildren(el("p", "dim", "Nothing changed."));
-        bar.append(yes, no); card.append(bar); return out.replaceChildren(card);
-      }
-      const nodes = [];
-      if (r.view && r.view.rows && r.view.rows.length) nodes.push(...rows(r.view.rows));
-      else nodes.push(el("pre", null, r.output ?? r.answer ?? ""));
-      nodes.push(el("p", "meta", r.shown ? `${r.model} ran: ${r.shown}` : `Answered by ${r.model}`));
-      out.replaceChildren(...nodes);
-    }
-
-    const GOOD = /^(up|running|success|passed|pass|completed|ready|active|open|on|connected|latest|bound)\b/i;
-    const BAD = /^(fail|error|exited|crash|cancel|dead|unhealthy|evicted|off\b)/i;
-    const WAIT = /^(pending|queued|in.progress|waiting|draft|paused|restarting|created)/i;
-
-    function rows(all) {
-      const nodes = [];
-      const groups = [...new Set(all.map((r) => r.group ?? ""))];
-      for (const g of groups) {
-        if (g) nodes.push(el("p", "group", g));
-        const ul = el("ul", "rows");
-        for (const r of all.filter((x) => (x.group ?? "") === g)) {
-          const li = el("li");
-          li.append(el("span", "t", r.title), el("span", "s", r.subtitle ?? ""));
-          if (r.tag) li.append(el("span", "tag " + (BAD.test(r.tag) ? "bad" : WAIT.test(r.tag) ? "wait" : GOOD.test(r.tag) ? "good" : ""), r.tag));
-          if (r.fields && r.fields.length) li.title = r.fields.map(([k, v]) => `${k}: ${v}`).join("\n");
-          ul.append(li);
-        }
-        nodes.push(ul);
-      }
-      return nodes;
-    }
-
-    const form = document.getElementById("form");
-    if (form) form.onsubmit = (e) => { e.preventDefault(); if (!busy) run(); };
-    const go = document.getElementById("go");
-    if (go) go.onclick = () => !busy && run();
-    if (app.block === "board") {
-      run();
-      // Not while a run is going, nor while it waits for someone to choose or agree.
-      timer = setInterval(() => { if (!busy && !waiting && !document.hidden) run(); }, app.every * 1000);
-    }
-    """
   end
 end

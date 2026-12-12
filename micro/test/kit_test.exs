@@ -1,0 +1,107 @@
+defmodule WhittleMicro.KitTest do
+  use ExUnit.Case, async: false
+  import Plug.Test
+
+  alias WhittleMicro.{Apps, Kit, Server}
+
+  @result %{"type" => "result"}
+
+  setup do
+    home = Path.join(System.tmp_dir!(), "whittle-micro-kit-#{System.unique_integer([:positive])}")
+    System.put_env("WHITTLE_MICRO_HOME", home)
+
+    Application.put_env(:whittle_micro, :exec, fn
+      ["list", "--json"], _ -> {~s([{"name":"emoji","kind":"text"},{"name":"docker","kind":"cli"}]), 0}
+      ["run", "--why", "--json" | _], _ -> {~s({"model":"emoji","why":"rules"}), 0}
+      _, _ -> {~s({"model":"emoji","answer":"ok"}), 0}
+    end)
+
+    on_exit(fn ->
+      File.rm_rf!(home)
+      System.delete_env("WHITTLE_MICRO_HOME")
+      Application.delete_env(:whittle_micro, :exec)
+    end)
+  end
+
+  test "every component's example is a view the kit takes" do
+    for c <- Kit.catalog(), c["example"] do
+      assert Kit.check([c["example"], @result]) == :ok, "#{c["name"]}'s example: #{inspect(Kit.check([c["example"], @result]))}"
+    end
+  end
+
+  test "each block starts with a view the kit takes" do
+    for block <- Apps.blocks(), do: assert(Kit.check(Kit.view(block, %{"request" => "r", "model" => "m"})) == :ok)
+  end
+
+  test "bindings, each and if are taken" do
+    view = [
+      %{
+        "type" => "grid",
+        "props" => %{"columns" => 2},
+        "children" => [
+          %{"type" => "stat", "props" => %{"label" => "Running", "value" => "{{result.view.rows.length}}"}},
+          %{"type" => "progress", "props" => %{"label" => "Disk", "value" => "{{result.view.rows.0.field.Used}}"}}
+        ]
+      },
+      %{"each" => "result.view.rows", "as" => "row", "children" => [%{"type" => "badge", "props" => %{"text" => "{{row.tag}}"}}]},
+      %{"if" => "result.answer", "children" => [%{"type" => "code", "props" => %{"text" => "{{result.answer}}"}}], "else" => [@result]}
+    ]
+
+    assert Kit.check(view) == :ok
+  end
+
+  test "it says what's wrong, and where" do
+    assert {:error, "view[0]: there's no component called \"marquee\"" <> _} = Kit.check([%{"type" => "marquee"}, @result])
+    assert {:error, "view[0] (card) has no prop onclick" <> _} = Kit.check([%{"type" => "card", "props" => %{"onclick" => "x"}}, @result])
+
+    assert {:error, "view[0] (input).name is \"password\"" <> _} =
+             Kit.check([%{"type" => "input", "props" => %{"name" => "password"}}, @result])
+
+    assert {:error, "view[0]: a badge has no children."} = Kit.check([%{"type" => "badge", "children" => ["x"]}, @result])
+    assert {:error, "view[0].each should be a path" <> _} = Kit.check([%{"each" => "rows; alert(1)", "children" => []}, @result])
+    assert {:error, "view[0] has script" <> _} = Kit.check([%{"type" => "text", "script" => "x"}, @result])
+  end
+
+  test "a view must show Whittle's answer, so a change is never run unseen" do
+    assert {:error, "The view needs a" <> _} = Kit.check([%{"type" => "button", "props" => %{"label" => "Go"}}])
+    assert Kit.check([%{"type" => "card", "children" => [@result]}]) == :ok
+  end
+
+  test "a tree can't be too big or too deep" do
+    assert {:error, _} = Kit.check([@result | List.duplicate(%{"type" => "separator"}, 500)])
+    deep = Enum.reduce(1..30, @result, fn _, inner -> %{"type" => "stack", "children" => [inner]} end)
+    assert {:error, _} = Kit.check([deep])
+  end
+
+  test "an app keeps its view, a new one is checked, and one made before views gets its block's" do
+    {:ok, app} = Apps.make("an emoji for a word", name: "emo")
+    assert app["view"] == Kit.view("ask", app)
+
+    mine = [
+      %{"type" => "card", "props" => %{"title" => "Emoji"}, "children" => [%{"type" => "input", "props" => %{"name" => "input"}}, @result]}
+    ]
+
+    assert {:ok, %{"view" => ^mine}} = Apps.put_view("emo", mine)
+    assert {:error, _} = Apps.put_view("emo", [%{"type" => "nope"}])
+    assert {:ok, %{"view" => ^mine}} = Apps.get("emo")
+
+    File.write!(
+      Path.join(Apps.home(), "old.json"),
+      JSON.encode!(%{"name" => "old", "block" => "board", "model" => "docker", "request" => "r"})
+    )
+
+    assert {:ok, %{"view" => [_ | _]}} = Apps.get("old")
+  end
+
+  test "the server gives the kit and its gallery" do
+    Server.prepare(4749)
+    get = fn path -> conn(:get, path) |> Map.merge(%{host: "127.0.0.1", port: 4749}) |> Server.call(Server.init([])) end
+
+    assert %{status: 200, resp_body: css} = get.("/kit.css")
+    assert css =~ ~s(:root[data-theme="dark"])
+    assert %{status: 200, resp_body: js} = get.("/kit.js")
+    assert js =~ "WhittleKit"
+    assert %{status: 200, resp_body: gallery} = get.("/kit")
+    assert gallery =~ "kit-data" and gallery =~ "data-kit-theme"
+  end
+end

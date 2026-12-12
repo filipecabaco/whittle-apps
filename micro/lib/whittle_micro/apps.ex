@@ -15,7 +15,7 @@ defmodule WhittleMicro.Apps do
   runs until someone opens the app.
   """
 
-  alias WhittleMicro.Whittle
+  alias WhittleMicro.{Kit, Whittle}
 
   @blocks ~w(board ask paste)
   @name ~r/^[a-z0-9][a-z0-9-]{0,39}$/
@@ -29,7 +29,8 @@ defmodule WhittleMicro.Apps do
 
   @doc """
   Makes an app from a request. Options: `:name`, `:as` (a block), `:every`
-  (seconds between a board's runs) and `:title`.
+  (seconds between a board's runs), `:title`, and `:view`, a tree of the kit's
+  components to show it with, rather than the block's own.
   """
   def make(request, opts \\ []) do
     request = request |> to_string() |> String.trim()
@@ -37,6 +38,7 @@ defmodule WhittleMicro.Apps do
     with :ok <- given(request),
          {:ok, name} <- name(opts[:name] || slug(request)),
          :ok <- free(name),
+         :ok <- if(opts[:view], do: Kit.check(opts[:view]), else: :ok),
          {:ok, model} <- picked(request, opts[:model]),
          {:ok, kind} <- kind(model),
          {:ok, block} <- block(opts[:as], kind) do
@@ -51,8 +53,18 @@ defmodule WhittleMicro.Apps do
         "made" => Date.to_iso8601(Date.utc_today())
       }
 
+      app = Map.put(app, "view", opts[:view] || Kit.view(block, app))
       File.mkdir_p!(home())
       write!(path(name), JSON.encode!(app))
+      {:ok, app}
+    end
+  end
+
+  @doc "Gives an app a new look: a tree of the kit's components, checked first."
+  def put_view(name, view) do
+    with {:ok, app} <- get(name), :ok <- Kit.check(view) do
+      app = Map.put(app, "view", view)
+      write!(path(app["name"]), JSON.encode!(app))
       {:ok, app}
     end
   end
@@ -242,7 +254,11 @@ defmodule WhittleMicro.Apps do
 
   defp read(file) do
     with {:ok, body} <- File.read(file), {:ok, %{"name" => _, "block" => block} = app} when block in @blocks <- JSON.decode(body) do
-      {:ok, app}
+      # An app made before views, or one whose view was edited by hand into something the kit can't draw, gets its block's.
+      case app["view"] && Kit.check(app["view"]) do
+        :ok -> {:ok, app}
+        _ -> {:ok, Map.put(app, "view", Kit.view(block, app))}
+      end
     else
       _ -> :error
     end

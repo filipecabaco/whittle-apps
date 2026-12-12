@@ -1,0 +1,445 @@
+defmodule WhittleMicro.Kit do
+  @moduledoc """
+  The components micro apps are built from, in the manner of shadcn/ui: cards,
+  stats, tables, badges, tabs, inputs and the rest, drawn by `priv/kit/kit.js`.
+
+  An app's look is a tree of them, as data:
+
+      %{"type" => "card", "props" => %{"title" => "Containers"}, "children" => [
+        %{"type" => "stat", "props" => %{"label" => "Running", "value" => "{{result.view.rows.length}}"}},
+        %{"type" => "result"}
+      ]}
+
+  A node is a string (text), a component (`type`, `props`, `children`), or a
+  control node: `%{"each" => "result.view.rows", "as" => "row", "children" => [...]}`
+  repeats its children, and `%{"if" => "result.answer", "children" => [...], "else" => [...]}`
+  shows one or the other. Any string can hold `{{path}}`, read from what the page
+  knows: `app`, `result` (Whittle's last answer, with each row's fields also as
+  `row.field.NAME`) and `updated`. A string that is only `{{path}}` passes the
+  value through, so a number stays a number.
+
+  Trees are checked here before they're kept, and the page only ever puts text
+  on the page, never HTML, so a tree can't run anything.
+  """
+
+  @tones ~w(default muted success warning danger)
+  @variants ~w(default secondary outline ghost destructive)
+
+  @components %{
+    "stack" => %{
+      about: "Lays its children out in a column, or a row.",
+      props: %{
+        "direction" => {:enum, ~w(column row)},
+        "gap" => {:enum, ~w(none sm md lg)},
+        "align" => {:enum, ~w(start center end stretch)},
+        "wrap" => :boolean
+      },
+      children: true,
+      example: %{
+        "type" => "stack",
+        "props" => %{"direction" => "row", "gap" => "sm"},
+        "children" => [%{"type" => "badge", "props" => %{"text" => "one"}}, %{"type" => "badge", "props" => %{"text" => "two"}}]
+      }
+    },
+    "grid" => %{
+      about: "Lays its children out in equal columns, fewer on a narrow window.",
+      props: %{"columns" => {:enum, [1, 2, 3, 4]}, "gap" => {:enum, ~w(sm md lg)}},
+      children: true,
+      example: %{
+        "type" => "grid",
+        "props" => %{"columns" => 3},
+        "children" => [
+          %{"type" => "stat", "props" => %{"label" => "Running", "value" => 4}},
+          %{"type" => "stat", "props" => %{"label" => "Stopped", "value" => 1, "tone" => "warning"}},
+          %{"type" => "stat", "props" => %{"label" => "Failing", "value" => 0, "tone" => "success"}}
+        ]
+      }
+    },
+    "card" => %{
+      about: "A raised box, with an optional title and description.",
+      props: %{"title" => :string, "description" => :string},
+      children: true,
+      example: %{
+        "type" => "card",
+        "props" => %{"title" => "Containers", "description" => "On this Mac"},
+        "children" => ["Whatever goes inside."]
+      }
+    },
+    "separator" => %{about: "A thin line between things.", props: %{}, children: false, example: %{"type" => "separator"}},
+    "tabs" => %{
+      about: "Tabs; each child is a tab.",
+      props: %{},
+      children: true,
+      example: %{
+        "type" => "tabs",
+        "children" => [
+          %{"type" => "tab", "props" => %{"label" => "Answer"}, "children" => ["The answer."]},
+          %{"type" => "tab", "props" => %{"label" => "Details"}, "children" => ["The details."]}
+        ]
+      }
+    },
+    "tab" => %{about: "One tab of tabs, with its label.", props: %{"label" => :string}, children: true, example: nil},
+    "heading" => %{
+      about: "A heading.",
+      props: %{"text" => :string, "level" => {:enum, [1, 2, 3]}},
+      children: false,
+      example: %{"type" => "heading", "props" => %{"text" => "A heading", "level" => 2}}
+    },
+    "text" => %{
+      about: "A line or paragraph of text.",
+      props: %{
+        "text" => :string,
+        "tone" => {:enum, @tones},
+        "size" => {:enum, ~w(sm md lg)},
+        "mono" => :boolean,
+        "weight" => {:enum, ~w(normal medium bold)}
+      },
+      children: false,
+      example: %{"type" => "text", "props" => %{"text" => "Muted text, for what matters less.", "tone" => "muted"}}
+    },
+    "badge" => %{
+      about: "A short label. Its tone follows the text (running, failed, pending) unless given.",
+      props: %{"text" => :string, "tone" => {:enum, ["auto" | @tones]}, "variant" => {:enum, ~w(default secondary outline)}},
+      children: false,
+      example: %{
+        "type" => "stack",
+        "props" => %{"direction" => "row", "gap" => "sm"},
+        "children" => [
+          %{"type" => "badge", "props" => %{"text" => "running"}},
+          %{"type" => "badge", "props" => %{"text" => "pending"}},
+          %{"type" => "badge", "props" => %{"text" => "failed"}},
+          %{"type" => "badge", "props" => %{"text" => "v0.1.3", "variant" => "outline"}}
+        ]
+      }
+    },
+    "alert" => %{
+      about: "A message that stands out.",
+      props: %{"title" => :string, "text" => :string, "tone" => {:enum, ~w(info success warning danger)}},
+      children: false,
+      example: %{
+        "type" => "alert",
+        "props" => %{"title" => "Read it first", "text" => "Small models get things wrong.", "tone" => "warning"}
+      }
+    },
+    "code" => %{
+      about: "Text as it is, in a fixed-width font, such as a command's output.",
+      props: %{"text" => :string},
+      children: false,
+      example: %{"type" => "code", "props" => %{"text" => "NAMES     STATUS\nweb       Up 3 hours"}}
+    },
+    "kbd" => %{
+      about: "A key to press.",
+      props: %{"text" => :string},
+      children: false,
+      example: %{"type" => "kbd", "props" => %{"text" => "⌘K"}}
+    },
+    "stat" => %{
+      about: "A number that matters, with its label and an optional hint.",
+      props: %{"label" => :string, "value" => :any, "hint" => :string, "tone" => {:enum, @tones}},
+      children: false,
+      example: %{"type" => "stat", "props" => %{"label" => "Open pull requests", "value" => 7, "hint" => "2 need review"}}
+    },
+    "progress" => %{
+      about: "A bar, from 0 to 1 (or a percentage such as \"42%\").",
+      props: %{"value" => :any, "label" => :string, "tone" => {:enum, @tones}},
+      children: false,
+      example: %{"type" => "progress", "props" => %{"label" => "Disk", "value" => 0.62}}
+    },
+    "table" => %{
+      about:
+        "Rows as a table. `rows` is a list, usually {{result.view.rows}}; each column's key is a path in a row, such as title or field.Status.",
+      props: %{"rows" => :any, "columns" => :list, "empty" => :string},
+      children: false,
+      example: %{
+        "type" => "table",
+        "props" => %{
+          "rows" => [%{"name" => "web", "status" => "Up 3 hours"}, %{"name" => "db", "status" => "Exited (1)"}],
+          "columns" => [%{"key" => "name", "label" => "Name"}, %{"key" => "status", "label" => "Status", "badge" => true}]
+        }
+      }
+    },
+    "list" => %{
+      about: "Whittle's rows as a list: title, subtitle and tag, grouped when they have groups.",
+      props: %{"rows" => :any, "empty" => :string},
+      children: false,
+      example: %{
+        "type" => "list",
+        "props" => %{
+          "rows" => [
+            %{"title" => "Tokyo", "tag" => "02:35, Sun 13 Dec"},
+            %{"title" => "Lisbon", "tag" => "17:35, Sat 12 Dec"}
+          ]
+        }
+      }
+    },
+    "fields" => %{
+      about: "Names and values, two columns. `items` is a list of [name, value].",
+      props: %{"items" => :any},
+      children: false,
+      example: %{"type" => "fields", "props" => %{"items" => [["Model", "docker"], ["Ran", "docker ps"]]}}
+    },
+    "empty" => %{
+      about: "What to show when there's nothing yet.",
+      props: %{"title" => :string, "text" => :string},
+      children: false,
+      example: %{"type" => "empty", "props" => %{"title" => "Nothing yet", "text" => "Ask something above."}}
+    },
+    "skeleton" => %{
+      about: "Grey lines while something loads.",
+      props: %{"lines" => {:enum, [1, 2, 3, 4, 5]}},
+      children: false,
+      example: %{"type" => "skeleton", "props" => %{"lines" => 3}}
+    },
+    "input" => %{
+      about: "A one-line field. Its name says what it is: input (the request) or text (text for the model to read). Return runs the app.",
+      props: %{"name" => {:enum, ~w(input text)}, "label" => :string, "placeholder" => :string, "value" => :string},
+      children: false,
+      example: %{"type" => "input", "props" => %{"name" => "input", "label" => "Request", "placeholder" => "3pm in tokyo in lisbon"}}
+    },
+    "textarea" => %{
+      about: "A box for longer text, named input or text.",
+      props: %{"name" => {:enum, ~w(input text)}, "label" => :string, "placeholder" => :string, "rows" => {:enum, [3, 4, 6, 8, 12]}},
+      children: false,
+      example: %{"type" => "textarea", "props" => %{"name" => "text", "label" => "Text", "placeholder" => "Paste text here", "rows" => 3}}
+    },
+    "select" => %{
+      about: "A choice from a list, named input or text. Options are [{value, label}].",
+      props: %{"name" => {:enum, ~w(input text)}, "label" => :string, "options" => :list, "value" => :string},
+      children: false,
+      example: %{
+        "type" => "select",
+        "props" => %{
+          "name" => "input",
+          "label" => "City",
+          "options" => [%{"value" => "time in tokyo", "label" => "Tokyo"}, %{"value" => "time in lisbon", "label" => "Lisbon"}]
+        }
+      }
+    },
+    "button" => %{
+      about: "Runs the app with what's in its fields (run), or runs it again as it is (refresh).",
+      props: %{"label" => :string, "action" => {:enum, ~w(run refresh)}, "variant" => {:enum, @variants}},
+      children: false,
+      example: %{
+        "type" => "stack",
+        "props" => %{"direction" => "row", "gap" => "sm", "wrap" => true},
+        "children" => [
+          %{"type" => "button", "props" => %{"label" => "Run", "action" => "run"}},
+          %{"type" => "button", "props" => %{"label" => "Secondary", "action" => "run", "variant" => "secondary"}},
+          %{"type" => "button", "props" => %{"label" => "Outline", "action" => "run", "variant" => "outline"}},
+          %{"type" => "button", "props" => %{"label" => "Ghost", "action" => "run", "variant" => "ghost"}}
+        ]
+      }
+    },
+    "result" => %{
+      about:
+        "Whittle's last answer, drawn as it comes: rows as a list, output or an answer as text, a choice to make, or a change to agree to. Every app has one, so a change is never run without someone seeing it.",
+      props: %{"empty" => :string},
+      children: false,
+      example: %{"type" => "result"}
+    },
+    "updated" => %{about: "When it last ran.", props: %{}, children: false, example: %{"type" => "updated"}},
+    "theme" => %{
+      about: "The System, Light and Dark switch. Every page has one at the top.",
+      props: %{},
+      children: false,
+      example: %{"type" => "theme"}
+    }
+  }
+
+  @nodes 400
+  @depth 24
+  @string 4_000
+
+  def components, do: @components
+
+  @doc "The catalog, as `whittle-micro components --json` prints it."
+  def catalog do
+    for {name, c} <- Enum.sort(@components) do
+      %{
+        "name" => name,
+        "about" => c.about,
+        "children" => c.children,
+        "props" => Map.new(c.props, fn {prop, type} -> {prop, describe(type)} end),
+        "example" => c.example
+      }
+    end
+  end
+
+  defp describe({:enum, values}), do: %{"one of" => values}
+  defp describe(type), do: Atom.to_string(type)
+
+  @doc "The look each block starts with, which an app may replace with its own tree."
+  def view("board", _app) do
+    [
+      %{
+        "type" => "stack",
+        "props" => %{"direction" => "row", "gap" => "sm", "align" => "center"},
+        "children" => [
+          %{"type" => "button", "props" => %{"label" => "Run again", "action" => "refresh"}},
+          %{"type" => "updated"}
+        ]
+      },
+      %{"type" => "result"}
+    ]
+  end
+
+  def view("ask", app) do
+    [
+      %{
+        "type" => "stack",
+        "props" => %{"direction" => "row", "gap" => "sm"},
+        "children" => [
+          %{"type" => "input", "props" => %{"name" => "input", "placeholder" => placeholder(app)}},
+          %{"type" => "button", "props" => %{"label" => "Ask", "action" => "run"}}
+        ]
+      },
+      %{"type" => "result", "props" => %{"empty" => "Ask something above."}}
+    ]
+  end
+
+  def view("paste", app) do
+    [
+      %{"type" => "textarea", "props" => %{"name" => "text", "placeholder" => "Paste text here", "rows" => 8}},
+      %{
+        "type" => "stack",
+        "props" => %{"direction" => "row", "gap" => "sm"},
+        "children" => [
+          %{"type" => "input", "props" => %{"name" => "input", "value" => app["request"]}},
+          %{"type" => "button", "props" => %{"label" => "Run", "action" => "run"}}
+        ]
+      },
+      %{"type" => "result", "props" => %{"empty" => "Paste some text, then run it."}}
+    ]
+  end
+
+  defp placeholder(%{"model" => "timezone"}), do: "3pm in tokyo in lisbon"
+  defp placeholder(app), do: app["request"]
+
+  @doc """
+  Checks a tree (a node or a list of them): `:ok`, or `{:error, why}` naming
+  where. It must have a `result`, so a change is always shown before it runs.
+  """
+  def check(tree) do
+    nodes = List.wrap(tree)
+
+    with :ok <- walk(nodes, "view", 0),
+         :ok <- within(count(nodes)),
+         :ok <- has_result(nodes) do
+      :ok
+    end
+  end
+
+  defp within(n) when n > @nodes, do: {:error, "The view has #{n} parts; keep it under #{@nodes}."}
+  defp within(_), do: :ok
+
+  defp has_result(nodes) do
+    if Enum.any?(nodes, &result?/1),
+      do: :ok,
+      else: {:error, ~s(The view needs a {"type": "result"}, where Whittle's answers, choices and changes to agree to are shown.)}
+  end
+
+  defp result?(%{"type" => "result"}), do: true
+  defp result?(%{} = node), do: Enum.any?(List.wrap(node["children"]) ++ List.wrap(node["else"]), &result?/1)
+  defp result?(_), do: false
+
+  defp count(nodes), do: Enum.reduce(nodes, 0, fn node, n -> n + 1 + count(inside(node, "children")) + count(inside(node, "else")) end)
+
+  defp inside(%{} = node, key) when is_list(:erlang.map_get(key, node)), do: node[key]
+  defp inside(_, _), do: []
+
+  defp walk(_, at, depth) when depth > @depth, do: {:error, "#{at} is nested too deep."}
+
+  defp walk(nodes, at, depth) when is_list(nodes) do
+    nodes |> Enum.with_index() |> Enum.reduce_while(:ok, fn {node, i}, :ok -> halt(part(node, "#{at}[#{i}]", depth)) end)
+  end
+
+  defp walk(_, at, _), do: {:error, "#{at} should be a list of parts."}
+
+  defp halt(:ok), do: {:cont, :ok}
+  defp halt(error), do: {:halt, error}
+
+  defp part(text, at, _) when is_binary(text), do: string(text, at)
+
+  defp part(%{"each" => path} = node, at, depth) do
+    with :ok <- only(node, ~w(each as index children), at),
+         :ok <- path(path, "#{at}.each"),
+         :ok <- name(node["as"] || "item", "#{at}.as"),
+         :ok <- name(node["index"] || "i", "#{at}.index") do
+      walk(node["children"] || [], "#{at}.children", depth + 1)
+    end
+  end
+
+  defp part(%{"if" => path} = node, at, depth) do
+    with :ok <- only(node, ~w(if children else), at),
+         :ok <- path(path, "#{at}.if"),
+         :ok <- walk(node["children"] || [], "#{at}.children", depth + 1) do
+      walk(node["else"] || [], "#{at}.else", depth + 1)
+    end
+  end
+
+  defp part(%{"type" => type} = node, at, depth) when is_map_key(@components, type) do
+    c = @components[type]
+    props = node["props"] || %{}
+
+    cond do
+      (error = only(node, ~w(type props children), at)) != :ok -> error
+      not is_map(props) -> {:error, "#{at}.props should be an object."}
+      not c.children and node["children"] not in [nil, []] -> {:error, "#{at}: a #{type} has no children."}
+      true -> with :ok <- props(props, c.props, "#{at} (#{type})"), do: walk(node["children"] || [], "#{at}.children", depth + 1)
+    end
+  end
+
+  defp part(%{"type" => type}, at, _),
+    do: {:error, "#{at}: there's no component called #{inspect(type)}. See them all: whittle-micro components"}
+
+  defp part(_, at, _), do: {:error, "#{at} should be text, a component with a type, or an each or if."}
+
+  defp only(node, keys, at) do
+    case Map.keys(node) -- keys do
+      [] -> :ok
+      extra -> {:error, "#{at} has #{Enum.join(extra, ", ")}, which it doesn't take."}
+    end
+  end
+
+  defp props(props, allowed, at) do
+    Enum.reduce_while(props, :ok, fn {prop, value}, :ok ->
+      case allowed do
+        %{^prop => type} -> halt(value(value, type, "#{at}.#{prop}"))
+        _ -> {:halt, {:error, "#{at} has no prop #{prop}. It takes: #{allowed |> Map.keys() |> Enum.sort() |> Enum.join(", ")}"}}
+      end
+    end)
+  end
+
+  # A binding stands for any type; the page reads it when it draws.
+  defp value("{{" <> _ = text, _, at), do: string(text, at)
+  defp value(text, :string, at) when is_binary(text), do: string(text, at)
+  defp value(n, :string, _) when is_number(n), do: :ok
+  defp value(b, :boolean, _) when is_boolean(b), do: :ok
+  defp value(list, :list, at) when is_list(list), do: data(list, at)
+  defp value(any, :any, at), do: data(any, at)
+
+  defp value(v, {:enum, values}, at),
+    do: if(v in values, do: :ok, else: {:error, "#{at} is #{inspect(v)}; it's one of: #{Enum.map_join(values, ", ", &inspect/1)}"})
+
+  defp value(v, type, at), do: {:error, "#{at} is #{inspect(v)}, which isn't a #{type}."}
+
+  # Plain data only, and not too much of it.
+  defp data(text, at) when is_binary(text), do: string(text, at)
+  defp data(v, _) when is_number(v) or is_boolean(v) or is_nil(v), do: :ok
+  defp data(list, at) when is_list(list), do: list |> Enum.take(1_000) |> Enum.reduce_while(:ok, fn v, :ok -> halt(data(v, at)) end)
+  defp data(%{} = map, at), do: map |> Map.values() |> Enum.reduce_while(:ok, fn v, :ok -> halt(data(v, at)) end)
+
+  defp string(text, at) when byte_size(text) > @string, do: {:error, "#{at} is too long."}
+  defp string(_, _), do: :ok
+
+  defp path(path, at) when is_binary(path) do
+    if path =~ ~r/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_-]+)*$/, do: :ok, else: {:error, "#{at} should be a path such as result.view.rows."}
+  end
+
+  defp path(_, at), do: {:error, "#{at} should be a path such as result.view.rows."}
+
+  defp name(name, at) when is_binary(name),
+    do: if(name =~ ~r/^[a-z][a-z0-9_]{0,20}$/, do: :ok, else: {:error, "#{at} should be a short lowercase name."})
+
+  defp name(_, at), do: {:error, "#{at} should be a short lowercase name."}
+end

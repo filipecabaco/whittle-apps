@@ -30,9 +30,24 @@ Making one writes no code. Whittle picks the model, with `whittle run --why --js
 - `ask`, for a model that answers (`text`, `writer`, `chain`): what you type goes to it.
 - `paste`, for a model that reads text (`tool`, such as `leak-guard` or `jq`): the text goes to Whittle as a file in a folder of its own, removed afterwards.
 
+### Components and themes
+
+Each block's page is a tree of components, like [shadcn/ui](https://ui.shadcn.com)'s: `stack`, `grid`, `card`, `separator`, `tabs`, `heading`, `text`, `badge`, `alert`, `code`, `kbd`, `stat`, `progress`, `table`, `list`, `fields`, `empty`, `skeleton`, `input`, `textarea`, `select`, `button`, `result`, `updated` and `theme`. A tree is JSON: `{"type": "card", "props": {"title": "Containers"}, "children": [...]}`. Props can read the model's answer with `{{result.view.rows.length}}`, an `each` repeats a part for every row, and an `if` shows it only when a value is there.
+
+```sh
+whittle-micro components                          # every component, its props and an example
+whittle-micro view docker-containers > tree.json  # an app's tree
+whittle-micro view docker-containers tree.json    # give it a new one, checked first
+whittle-micro check tree.json                     # check a tree without keeping it
+```
+
+A tree is data, never code: whittle-micro checks every type, prop and path before keeping it, and the page draws text as text. Every tree needs a `result`, so the model's answer always has somewhere to go. The gallery at `http://127.0.0.1:4749/kit` shows every component.
+
+Pages follow the Mac's light or dark setting. The `theme` component, at the top of every page, switches between System, Light and Dark, and the browser keeps the choice for every app.
+
 An app is one JSON file in `~/.local/share/whittle-apps/micro`. When a command would change something, the page shows what would run, and runs it with `--yes` only once you agree. The server listens on 127.0.0.1 only, answers only a Host of 127.0.0.1 or localhost on its port, turns away other sites' Origin, and runs nothing without a key it makes each time it starts, which only its own pages carry. It stops after an hour unused (`whittle-micro serve --idle MINUTES`).
 
-It's a Mix project packed by [Ampoule](https://github.com/filipecabaco/ampoule) into one file, so nobody needs Elixir to run it. Its sandbox (`micro/ampoule.toml`) lets it start only `whittle` and `open`, listen only on 4749, and see only `~/.local/share/whittle-apps` and `~/.whittle`. To work on it: `cd micro && mix test`, and `MIX_ENV=prod ampoule release` to pack it.
+It's a Mix project packed by [Ampoule](https://github.com/filipecabaco/ampoule) into one file, so nobody needs Elixir to run it. Its sandbox (`micro/ampoule.toml`) lets it start only `whittle` and `open`, listen only on 4749, and see only `~/.local/share/whittle-apps`, `~/.whittle`, and the folder it starts in, read-only, so `view` and `check` can read a tree. To work on it: `cd micro && mix test`, and `MIX_ENV=prod ampoule release` to pack it.
 
 ## Raycast
 

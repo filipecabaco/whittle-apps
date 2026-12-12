@@ -71,6 +71,19 @@ defmodule WhittleMicro.Server do
     html(conn, Page.index(Apps.list()))
   end
 
+  get "/kit" do
+    html(conn, Page.gallery())
+  end
+
+  # The kit is part of the binary; nothing on a page comes from anywhere else.
+  get "/kit.css" do
+    conn |> put_resp_content_type("text/css") |> put_resp_header("cache-control", "no-cache") |> send_resp(200, Page.css())
+  end
+
+  get "/kit.js" do
+    conn |> put_resp_content_type("text/javascript") |> put_resp_header("cache-control", "no-cache") |> send_resp(200, Page.js())
+  end
+
   get "/a/:name" do
     case Apps.get(name) do
       {:ok, app} -> html(conn, Page.app(app, key()))
@@ -112,7 +125,7 @@ defmodule WhittleMicro.Server do
         |> put_resp_header("referrer-policy", "no-referrer")
         |> put_resp_header(
           "content-security-policy",
-          "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'"
+          "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
         )
     end
   end
