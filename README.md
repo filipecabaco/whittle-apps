@@ -1,6 +1,6 @@
 # whittle-apps
 
-Small apps and widgets built on [Whittle](https://github.com/filipecabaco/whittle), the harness for small local models on your Mac, starting with a Raycast extension. Whittle stays the harness; the apps here only talk to it through its public interfaces: the `whittle` command with `--json` output, ACP (`whittle acp`), MCP (`whittle mcp`) and `whittle serve`. None of them reach into Whittle's internals.
+Small apps and widgets built on [Whittle](https://github.com/filipecabaco/whittle), the harness for small local models on your Mac, behind one command, `whittle-apps`: micro apps, and a Raycast extension. Whittle stays the harness; the apps here only talk to it through its public interfaces: the `whittle` command with `--json` output, ACP (`whittle acp`), MCP (`whittle mcp`) and `whittle serve`. None of them reach into Whittle's internals.
 
 Website: https://filipecabaco.github.io/whittle-apps/
 
