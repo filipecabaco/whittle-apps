@@ -1,0 +1,6 @@
+/_build/
+/deps/
+/burrito_out/
+/src-tauri/target/
+/src-tauri/gen/schemas/
+erl_crash.dump

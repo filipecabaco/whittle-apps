@@ -1,7 +1,7 @@
-defmodule WhittleApps.Design do
+defmodule WhittleAssistant.Design do
   @moduledoc """
   Designs a board's page from what its model answered the first time, so
-  `whittle-apps micro make` alone gives an app a page that fits its data. It writes
+  `whittle-assistant widget make` alone gives an app a page that fits its data. It writes
   no code and asks no model: it reads the answer's shape and composes the kit's
   components, which the page then fills with every new answer.
 
@@ -12,7 +12,7 @@ defmodule WhittleApps.Design do
   - Anything else, or no answer: the block's own look.
   """
 
-  alias WhittleApps.Kit
+  alias WhittleAssistant.Kit
 
   @slots ~w(title subtitle tag date group)
   @few 8
@@ -31,6 +31,33 @@ defmodule WhittleApps.Design do
   end
 
   def board(_, _), do: nil
+
+  @doc """
+  A tree for one answer in the chat: readings as stats, a list as a table, both
+  filled from `result`, and anything else (text, an error, a question, a change
+  to agree to) as Whittle gave it.
+  """
+  def inline(%{"status" => "done", "view" => %{"rows" => [_ | _] = rows}}) do
+    if readings?(rows) do
+      [
+        %{
+          "type" => "grid",
+          "props" => %{"columns" => min(length(rows), 4)},
+          "children" => [
+            %{
+              "each" => "result.view.rows",
+              "as" => "row",
+              "children" => [%{"type" => "stat", "props" => %{"label" => "{{row.title}}", "value" => "{{row.tag}}"}}]
+            }
+          ]
+        }
+      ]
+    else
+      [%{"type" => "table", "props" => %{"rows" => "{{result.view.rows}}", "columns" => columns(rows), "empty" => "Nothing right now."}}]
+    end
+  end
+
+  def inline(_), do: [%{"type" => "result"}]
 
   # Whittle gives a reading exactly two fields, Name and Value (battery, the time
   # in a city); a list keeps the command's own columns (Names, Status).
@@ -89,7 +116,7 @@ defmodule WhittleApps.Design do
       "type" => "stack",
       "props" => %{"direction" => "row", "gap" => "sm", "align" => "center"},
       "children" => [
-        %{"type" => "button", "props" => %{"label" => "Run again", "action" => "refresh"}},
+        %{"type" => "button", "props" => %{"label" => "Run again", "action" => "refresh", "variant" => "outline"}},
         %{"type" => "updated"},
         %{"type" => "badge", "props" => %{"text" => "every #{app["every"]} s", "variant" => "outline"}}
       ]

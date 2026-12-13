@@ -1,4 +1,4 @@
-defmodule WhittleApps.Kit do
+defmodule WhittleAssistant.Kit do
   @moduledoc """
   The components micro apps are built from, in the manner of shadcn/ui: cards,
   stats, tables, badges, tabs, inputs and the rest, drawn by `priv/kit/kit.js`.
@@ -216,7 +216,8 @@ defmodule WhittleApps.Kit do
       }
     },
     "button" => %{
-      about: "Runs the app with what's in its fields (run), or runs it again as it is (refresh).",
+      about:
+        "Runs the widget with what's in its fields (run), or runs it again as it is (refresh, drawn as an icon; label is its name and tooltip).",
       props: %{"label" => :string, "action" => {:enum, ~w(run refresh)}, "variant" => {:enum, @variants}},
       children: false,
       example: %{
@@ -252,7 +253,7 @@ defmodule WhittleApps.Kit do
 
   def components, do: @components
 
-  @doc "The catalog, as `whittle-apps micro components --json` prints it."
+  @doc "The catalog, as `whittle-assistant widget components --json` prints it."
   def catalog do
     for {name, c} <- Enum.sort(@components) do
       %{
@@ -265,6 +266,43 @@ defmodule WhittleApps.Kit do
     end
   end
 
+  # What a reply in the chat can't hold: it has nothing to run, type in or switch.
+  @interactive ~w(input textarea select button result updated theme)
+
+  @doc "The components a reply in the chat may use."
+  def display, do: @components |> Map.keys() |> Enum.reject(&(&1 in @interactive)) |> Enum.sort()
+
+  @doc """
+  The components in a few lines each, for a model to write a tree with: name,
+  what it is, its props. `only:` limits it to some names.
+  """
+  def brief(opts \\ []) do
+    only = opts[:only] || Map.keys(@components)
+
+    for {name, c} <- Enum.sort(@components), name in only do
+      props = Enum.map_join(Enum.sort(c.props), ", ", fn {prop, type} -> "#{prop}: #{brief_type(type)}" end)
+      "- #{name}#{if c.children, do: " (children)"}: #{c.about}#{if props != "", do: " Props: #{props}."}"
+    end
+    |> Enum.join("\n")
+  end
+
+  defp brief_type({:enum, values}), do: Enum.map_join(values, "|", &to_string/1)
+  defp brief_type(type), do: Atom.to_string(type)
+
+  @doc "Checks a tree a reply in the chat brings: only `display/0` components, no `result` needed."
+  def check_display(tree) do
+    with :ok <- check(tree, result: false) do
+      case used(List.wrap(tree)) -- display() do
+        [] -> :ok
+        [type | _] -> {:error, "A reply can't hold a #{type}."}
+      end
+    end
+  end
+
+  defp used(nodes) when is_list(nodes), do: Enum.flat_map(nodes, &used/1)
+  defp used(%{} = node), do: List.wrap(node["type"]) ++ used(List.wrap(node["children"])) ++ used(List.wrap(node["else"]))
+  defp used(_), do: []
+
   defp describe({:enum, values}), do: %{"one of" => values}
   defp describe(type), do: Atom.to_string(type)
 
@@ -275,7 +313,7 @@ defmodule WhittleApps.Kit do
         "type" => "stack",
         "props" => %{"direction" => "row", "gap" => "sm", "align" => "center"},
         "children" => [
-          %{"type" => "button", "props" => %{"label" => "Run again", "action" => "refresh"}},
+          %{"type" => "button", "props" => %{"label" => "Run again", "action" => "refresh", "variant" => "outline"}},
           %{"type" => "updated"}
         ]
       },
@@ -319,12 +357,12 @@ defmodule WhittleApps.Kit do
   Checks a tree (a node or a list of them): `:ok`, or `{:error, why}` naming
   where. It must have a `result`, so a change is always shown before it runs.
   """
-  def check(tree) do
+  def check(tree, opts \\ []) do
     nodes = List.wrap(tree)
 
     with :ok <- walk(nodes, "view", 0),
          :ok <- within(count(nodes)),
-         :ok <- has_result(nodes) do
+         :ok <- if(Keyword.get(opts, :result, true), do: has_result(nodes), else: :ok) do
       :ok
     end
   end
@@ -390,7 +428,7 @@ defmodule WhittleApps.Kit do
   end
 
   defp part(%{"type" => type}, at, _),
-    do: {:error, "#{at}: there's no component called #{inspect(type)}. See them all: whittle-apps micro components"}
+    do: {:error, "#{at}: there's no component called #{inspect(type)}. See them all: whittle-assistant widget components"}
 
   defp part(_, at, _), do: {:error, "#{at} should be text, a component with a type, or an each or if."}
 

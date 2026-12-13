@@ -1,17 +1,22 @@
-defmodule WhittleApps do
+defmodule WhittleAssistant do
   @moduledoc """
-  whittle-apps: the apps built on Whittle, behind one command. Micro apps
-  (`WhittleApps.Apps`) and the Raycast extension, installed by the same
-  installer and kept in the same folder.
+  Whittle Assistant: a panel of widgets you can edit, and a chat with Whittle
+  that answers with components and makes new widgets, all on Whittle's models on
+  this Mac. Widgets (`WhittleAssistant.Widgets`), the panel's layout
+  (`WhittleAssistant.Panel`), the chat (`WhittleAssistant.Chat`) and the Raycast
+  extension are installed by the same installer and kept in the same folder.
   """
 
-  @install "curl -fsSL https://filipecabaco.github.io/whittle-apps/install.sh | sh"
+  @install "curl -fsSL https://filipecabaco.github.io/whittle-assistant/install.sh | sh"
 
   @doc "The line that installs or updates everything."
   def install, do: @install
 
-  @doc "Where whittle-apps keeps everything: `~/.local/share/whittle-apps`, or `WHITTLE_APPS_HOME`."
-  def home, do: System.get_env("WHITTLE_APPS_HOME") || Path.expand("~/.local/share/whittle-apps")
+  @doc """
+  Where everything is kept: `~/.local/share/whittle-assistant`, or
+  `WHITTLE_ASSISTANT_HOME`. The installer moves an older `whittle-apps` folder here.
+  """
+  def home, do: System.get_env("WHITTLE_ASSISTANT_HOME") || Path.expand("~/.local/share/whittle-assistant")
 
   @doc "Where the installer puts the Raycast extension."
   def raycast, do: Path.join(home(), "raycast")

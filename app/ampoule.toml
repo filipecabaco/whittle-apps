@@ -1,0 +1,13 @@
+# How Ampoule packs the app's backend, which the window starts: `mix ex_tauri.build`.
+# No `main`: the window runs it with `start`, which boots the application.
+
+# HOME and System.user_home/0 are this user's home, so ~/.local/share/whittle-assistant
+# and ~/.whittle are where the CLI and Raycast keep them. The window mounts the home.
+home = "host"
+
+# No [network] listen: the window's port is a different free one on each launch, and
+# 4749 is served as well, so Raycast and the CLI reach the same assistant.
+
+# whittle is the only thing widgets and the chat talk to; open shows links in the browser.
+[process]
+allow = ["whittle", "/usr/bin/open"]

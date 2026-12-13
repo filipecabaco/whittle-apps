@@ -1,0 +1,20 @@
+[tools]
+# The backend is built on the OTP that Ampoule runs it on (`ampoule version` lists them).
+erlang = "29.2"
+elixir = "1.20.5-otp-29"
+# Packs the backend into one file that the app carries: `mix ex_tauri.build`.
+"github:filipecabaco/ampoule" = "0.1.18"
+# The window: Tauri, built with cargo.
+rust = "1.100.0"
+
+[tasks.setup]
+description = "Get the Mix dependencies, and the Tauri CLI that mix ex_tauri.dev and build run"
+run = ["mix deps.get", "cargo install tauri-cli --version ^2 --root _build/_tauri"]
+
+[tasks.dev]
+description = "Run the app in a window, with the backend from this folder"
+run = ["mix deps.get", "mix ex_tauri.dev"]
+
+[tasks.package]
+description = "Build Whittle Assistant.app and a .dmg for this Mac"
+run = ["mix deps.get", "mix ex_tauri.build"]

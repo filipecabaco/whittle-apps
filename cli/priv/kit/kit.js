@@ -1,10 +1,10 @@
-// whittle-apps' kit: draws an app's tree of components, and runs it.
+// whittle-assistant' kit: draws an app's tree of components, and runs it.
 // Everything a tree or Whittle gives is put on the page as text, never as HTML.
 (() => {
   "use strict";
 
   // ---- Theme: system, light or dark, kept in this browser. ----
-  const THEME_KEY = "whittle-micro-theme";
+  const THEME_KEY = "whittle-assistant-theme";
   const theme = {
     get: () => localStorage.getItem(THEME_KEY) || "system",
     set(choice) {
@@ -262,9 +262,20 @@
       return labelled(s, p.label);
     },
     button(p, _k, ctx) {
+      // Running again is an icon; its label is what a screen reader says and the tooltip shows.
+      if (p.action === "refresh") {
+        const label = shown(p.label || "Run again");
+        const b = el("button", "k-button ghost k-icon-button");
+        b.type = "button";
+        b.title = label;
+        b.setAttribute("aria-label", label);
+        b.append(refreshIcon());
+        b.onclick = () => ctx.refresh?.();
+        return b;
+      }
       const b = el("button", `k-button ${p.variant && p.variant !== "default" ? p.variant : ""}`, shown(p.label || "Run"));
       b.type = "button";
-      b.onclick = () => (p.action === "refresh" ? ctx.refresh?.() : ctx.run?.());
+      b.onclick = () => ctx.run?.();
       return b;
     },
     result: (p, _k, ctx) => result(ctx, p),
@@ -284,6 +295,19 @@
       return n;
     },
   };
+
+  // A circular arrow, drawn as SVG nodes rather than markup.
+  function refreshIcon() {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", width: "16", height: "16", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) svg.setAttribute(k, v);
+    for (const d of ["M21 12a9 9 0 1 1-2.64-6.36", "M21 3v6h-6"]) {
+      const path = document.createElementNS(ns, "path");
+      path.setAttribute("d", d);
+      svg.append(path);
+    }
+    return svg;
+  }
 
   function labelled(control, label) {
     if (!label) {
@@ -382,7 +406,7 @@
   // What an each put in scope stays in scope when its part is drawn again.
   const scope = (ctx, now) => Object.fromEntries(Object.entries(ctx).filter(([k]) => !(k in now)));
 
-  // ---- An app: draws its view, and runs it through whittle-apps. ----
+  // ---- An app: draws its view, and runs it through whittle-assistant. ----
   function mount(root, view, options = {}) {
     const state = { result: options.result ?? null, updated: null, busy: false };
     const watch = { parts: [], ctx: () => ({ ...base, ...state }) };
@@ -398,6 +422,7 @@
     async function run(extra = {}) {
       if (!options.key || busy) return;
       const body = {};
+      Object.assign(body, options.params || {});
       if (!extra.fresh) root.querySelectorAll("[data-name]").forEach((f) => (body[f.dataset.name] = f.value));
       if (extra.settle) body.settle = extra.settle;
       if (extra.yes) body.yes = true;
@@ -405,18 +430,18 @@
       set({ busy: true });
       let reply;
       try {
-        const res = await fetch(location.pathname + "/run", {
+        const res = await fetch(options.url || location.pathname + "/run", {
           method: "POST",
-          headers: { "content-type": "application/json", "x-micro-key": options.key },
+          headers: { "content-type": "application/json", "x-assistant-key": options.key },
           body: JSON.stringify(body),
         });
         if (res.status === 403) {
-          // whittle-apps started again with a new key; this page holds the old one.
+          // whittle-assistant started again with a new key; this page holds the old one.
           clearInterval(timer);
-          reply = { status: "error", why: "whittle-apps started again since this page opened. Reload the page." };
+          reply = { status: "error", why: "whittle-assistant started again since this page opened. Reload the page." };
         } else reply = await res.json();
       } catch {
-        reply = { status: "error", why: `whittle-apps isn't running. Start it again: whittle-apps micro open ${base.app.name || ""}` };
+        reply = { status: "error", why: `whittle-assistant isn't running. Start it again: whittle-assistant open` };
       }
       busy = false;
       if (reply.view && Array.isArray(reply.view.rows)) reply.view.rows = rowsOf(reply.view.rows);
@@ -432,7 +457,7 @@
       const waiting = () => state.result && ["ask", "choose"].includes(state.result.status);
       timer = setInterval(() => { if (!busy && !waiting() && !document.hidden) run({ fresh: true }); }, (Number(base.app.every) || 30) * 1000);
     }
-    return { run, set, stop: () => clearInterval(timer) };
+    return { run, set, stop: () => clearInterval(timer), state };
   }
 
   window.WhittleKit = { mount, theme, components: C };

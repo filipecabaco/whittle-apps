@@ -1,7 +1,7 @@
-defmodule WhittleApps.RouteTest do
+defmodule WhittleAssistant.RouteTest do
   use ExUnit.Case, async: false
 
-  alias WhittleApps.{Apps, Route}
+  alias WhittleAssistant.{Widgets, Route}
 
   @models [
     %{name: "linear", about: "Linear issues, projects and cycles", hint: "my linear issues"},
@@ -11,12 +11,12 @@ defmodule WhittleApps.RouteTest do
   @described "Linear counter with all the tasks assigned to me and their state if they are not done, cancelled, duplicated, etc"
 
   setup do
-    home = Path.join(System.tmp_dir!(), "whittle-apps-route-#{System.unique_integer([:positive])}")
-    System.put_env("WHITTLE_MICRO_HOME", home)
+    home = Path.join(System.tmp_dir!(), "whittle-assistant-route-#{System.unique_integer([:positive])}")
+    System.put_env("WHITTLE_WIDGETS_HOME", home)
     test = self()
 
     # Whittle sorts nothing long to a model; linear takes only its own words.
-    Application.put_env(:whittle_apps, :exec, fn args, _ ->
+    Application.put_env(:whittle_assistant, :exec, fn args, _ ->
       send(test, {:whittle, args})
 
       case args do
@@ -39,9 +39,9 @@ defmodule WhittleApps.RouteTest do
 
     on_exit(fn ->
       File.rm_rf!(home)
-      System.delete_env("WHITTLE_MICRO_HOME")
-      Application.delete_env(:whittle_apps, :exec)
-      Application.put_env(:whittle_apps, :large, fn _, _ -> {:error, "There's no large model in tests."} end)
+      System.delete_env("WHITTLE_WIDGETS_HOME")
+      Application.delete_env(:whittle_assistant, :exec)
+      Application.put_env(:whittle_assistant, :large, fn _, _ -> {:error, "There's no large model in tests."} end)
     end)
   end
 
@@ -50,7 +50,7 @@ defmodule WhittleApps.RouteTest do
     test = self()
     {:ok, agent} = Agent.start_link(fn -> replies end)
 
-    Application.put_env(:whittle_apps, :large, fn
+    Application.put_env(:whittle_assistant, :large, fn
       :models, nil ->
         {:ok, @models}
 
@@ -63,7 +63,7 @@ defmodule WhittleApps.RouteTest do
   test "a description Whittle can't sort goes to the model the large model picks, with a short request it takes" do
     large([~s({"model": "linear", "request": "my linear issues"})])
 
-    assert {:ok, app} = Apps.make(@described, name: "linear-tracker", plain: true)
+    assert {:ok, app} = Widgets.make(@described, name: "linear-tracker", plain: true)
     assert app["model"] == "linear"
     assert app["block"] == "board"
     assert app["request"] == "my linear issues"
@@ -80,14 +80,14 @@ defmodule WhittleApps.RouteTest do
       ~s(```json\n{"model": "linear", "request": "my linear issues"}\n```)
     ])
 
-    assert {:ok, %{"request" => "my linear issues"}} = Apps.make(@described, plain: true)
+    assert {:ok, %{"request" => "my linear issues"}} = Widgets.make(@described, plain: true)
     assert_received {:large, _first}
     assert_received {:large, second}
     assert second =~ "It can show or do: mine, working, done."
   end
 
   test "a model that takes it but can't run yet is kept, with what it said" do
-    Application.put_env(:whittle_apps, :exec, fn
+    Application.put_env(:whittle_assistant, :exec, fn
       ["list", "--json"], _ -> {~s([{"name":"linear","kind":"cli"}]), 0}
       ["run", "--why", "--json" | _], _ -> {~s({"model":null,"why":"No small model does that."}), 0}
       ["run", "--json" | _], _ -> {"Linear isn't connected. Connect it with: whittle connect linear", 1}
@@ -95,7 +95,7 @@ defmodule WhittleApps.RouteTest do
 
     large([~s({"model": "linear", "request": "my linear issues"})])
 
-    assert {:ok, app} = Apps.make(@described)
+    assert {:ok, app} = Widgets.make(@described)
     assert app["model"] == "linear"
     assert app["note"] =~ "whittle connect linear"
   end
@@ -103,9 +103,9 @@ defmodule WhittleApps.RouteTest do
   test "it gives up after two tries, saying what the model said" do
     large([~s({"model": "linear", "request": "a"}), ~s({"model": "linear", "request": "b"})])
 
-    assert {:error, why} = Apps.make(@described)
+    assert {:error, why} = Widgets.make(@described)
     assert why =~ "couldn't find a small model"
-    assert Apps.list() == []
+    assert Widgets.list() == []
   end
 
   test "a model that isn't Whittle's counts as a miss, not an answer" do
@@ -118,22 +118,22 @@ defmodule WhittleApps.RouteTest do
   test "when no small model can, the app is built on the large model, which answers what's typed" do
     large([~s({"model": null}), "Roses are red."])
 
-    assert {:ok, app} = Apps.make("write me a poem about my day")
+    assert {:ok, app} = Widgets.make("write me a poem about my day")
     assert app["model"] == "large"
     assert app["block"] == "ask"
     refute app["described"]
 
-    assert {:ok, %{"model" => "large", "answer" => "Roses are red."}} = Apps.run(app, %{"input" => "rainy, then sunny"})
+    assert {:ok, %{"model" => "large", "answer" => "Roses are red."}} = Widgets.run(app, %{"input" => "rainy, then sunny"})
     assert_received {:large, _routing}
     assert_received {:large, "write me a poem about my day\n\nrainy, then sunny"}
 
-    assert {:error, "Type something first."} = Apps.run(app, %{"input" => "  "})
+    assert {:error, "Type something first."} = Widgets.run(app, %{"input" => "  "})
   end
 
   test "--model large builds on the large model without asking which" do
     large(["unused"])
 
-    assert {:ok, %{"model" => "large", "kind" => "large"}} = Apps.make("summarise what I paste", model: "large", as: "paste")
+    assert {:ok, %{"model" => "large", "kind" => "large"}} = Widgets.make("summarise what I paste", model: "large", as: "paste")
     refute_received {:large, _}
   end
 end

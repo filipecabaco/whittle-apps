@@ -1,7 +1,7 @@
-defmodule WhittleApps.DesignTest do
+defmodule WhittleAssistant.DesignTest do
   use ExUnit.Case, async: false
 
-  alias WhittleApps.{Apps, Design, Kit}
+  alias WhittleAssistant.{Widgets, Design, Kit}
 
   @app %{"name" => "containers", "model" => "docker", "block" => "board", "every" => 30}
 
@@ -88,11 +88,11 @@ defmodule WhittleApps.DesignTest do
 
   describe "making a board" do
     setup do
-      home = Path.join(System.tmp_dir!(), "whittle-apps-design-#{System.unique_integer([:positive])}")
-      System.put_env("WHITTLE_MICRO_HOME", home)
+      home = Path.join(System.tmp_dir!(), "whittle-assistant-design-#{System.unique_integer([:positive])}")
+      System.put_env("WHITTLE_WIDGETS_HOME", home)
       test = self()
 
-      Application.put_env(:whittle_apps, :exec, fn args, _ ->
+      Application.put_env(:whittle_assistant, :exec, fn args, _ ->
         send(test, {:whittle, args})
 
         case args do
@@ -104,22 +104,22 @@ defmodule WhittleApps.DesignTest do
 
       on_exit(fn ->
         File.rm_rf!(home)
-        System.delete_env("WHITTLE_MICRO_HOME")
-        Application.delete_env(:whittle_apps, :exec)
+        System.delete_env("WHITTLE_WIDGETS_HOME")
+        Application.delete_env(:whittle_assistant, :exec)
       end)
     end
 
     test "asks once, without --yes, and keeps the page designed from the answer" do
-      {:ok, app} = Apps.make("which docker containers are running")
+      {:ok, app} = Widgets.make("which docker containers are running")
 
       assert_received {:whittle, ["run", "--json", "--model", "docker", "--", "which docker containers are running"]}
       assert app["designed"] =~ "table, with Names"
       assert "table" in types(app["view"])
-      assert {:ok, ^app} = Apps.get(app["name"])
+      assert {:ok, ^app} = Widgets.get(app["name"])
     end
 
     test "--plain keeps the block's look, and asks nothing" do
-      {:ok, app} = Apps.make("which docker containers are running", plain: true)
+      {:ok, app} = Widgets.make("which docker containers are running", plain: true)
 
       refute_received {:whittle, ["run", "--json" | _]}
       assert app["view"] == Kit.view("board", app)
@@ -127,11 +127,11 @@ defmodule WhittleApps.DesignTest do
     end
 
     test "design draws it again from a new answer" do
-      {:ok, app} = Apps.make("which docker containers are running", plain: true)
-      {:ok, again} = Apps.design(app["name"])
+      {:ok, app} = Widgets.make("which docker containers are running", plain: true)
+      {:ok, again} = Widgets.design(app["name"])
 
       assert "table" in types(again["view"])
-      assert {:ok, ^again} = Apps.get(app["name"])
+      assert {:ok, ^again} = Widgets.get(app["name"])
     end
   end
 end

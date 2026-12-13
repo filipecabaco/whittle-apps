@@ -1,16 +1,16 @@
-defmodule WhittleApps.KitTest do
+defmodule WhittleAssistant.KitTest do
   use ExUnit.Case, async: false
   import Plug.Test
 
-  alias WhittleApps.{Apps, Kit, Server}
+  alias WhittleAssistant.{Widgets, Kit, Server}
 
   @result %{"type" => "result"}
 
   setup do
-    home = Path.join(System.tmp_dir!(), "whittle-apps-kit-#{System.unique_integer([:positive])}")
-    System.put_env("WHITTLE_MICRO_HOME", home)
+    home = Path.join(System.tmp_dir!(), "whittle-assistant-kit-#{System.unique_integer([:positive])}")
+    System.put_env("WHITTLE_WIDGETS_HOME", home)
 
-    Application.put_env(:whittle_apps, :exec, fn
+    Application.put_env(:whittle_assistant, :exec, fn
       ["list", "--json"], _ -> {~s([{"name":"emoji","kind":"text"},{"name":"docker","kind":"cli"}]), 0}
       ["run", "--why", "--json" | _], _ -> {~s({"model":"emoji","why":"rules"}), 0}
       _, _ -> {~s({"model":"emoji","answer":"ok"}), 0}
@@ -18,8 +18,8 @@ defmodule WhittleApps.KitTest do
 
     on_exit(fn ->
       File.rm_rf!(home)
-      System.delete_env("WHITTLE_MICRO_HOME")
-      Application.delete_env(:whittle_apps, :exec)
+      System.delete_env("WHITTLE_WIDGETS_HOME")
+      Application.delete_env(:whittle_assistant, :exec)
     end)
   end
 
@@ -30,7 +30,7 @@ defmodule WhittleApps.KitTest do
   end
 
   test "each block starts with a view the kit takes" do
-    for block <- Apps.blocks(), do: assert(Kit.check(Kit.view(block, %{"request" => "r", "model" => "m"})) == :ok)
+    for block <- Widgets.blocks(), do: assert(Kit.check(Kit.view(block, %{"request" => "r", "model" => "m"})) == :ok)
   end
 
   test "bindings, each and if are taken" do
@@ -74,23 +74,23 @@ defmodule WhittleApps.KitTest do
   end
 
   test "an app keeps its view, a new one is checked, and one made before views gets its block's" do
-    {:ok, app} = Apps.make("an emoji for a word", name: "emo")
+    {:ok, app} = Widgets.make("an emoji for a word", name: "emo")
     assert app["view"] == Kit.view("ask", app)
 
     mine = [
       %{"type" => "card", "props" => %{"title" => "Emoji"}, "children" => [%{"type" => "input", "props" => %{"name" => "input"}}, @result]}
     ]
 
-    assert {:ok, %{"view" => ^mine}} = Apps.put_view("emo", mine)
-    assert {:error, _} = Apps.put_view("emo", [%{"type" => "nope"}])
-    assert {:ok, %{"view" => ^mine}} = Apps.get("emo")
+    assert {:ok, %{"view" => ^mine}} = Widgets.put_view("emo", mine)
+    assert {:error, _} = Widgets.put_view("emo", [%{"type" => "nope"}])
+    assert {:ok, %{"view" => ^mine}} = Widgets.get("emo")
 
     File.write!(
-      Path.join(Apps.home(), "old.json"),
+      Path.join(Widgets.home(), "old.json"),
       JSON.encode!(%{"name" => "old", "block" => "board", "model" => "docker", "request" => "r"})
     )
 
-    assert {:ok, %{"view" => [_ | _]}} = Apps.get("old")
+    assert {:ok, %{"view" => [_ | _]}} = Widgets.get("old")
   end
 
   test "the server gives the kit and its gallery" do

@@ -1,0 +1,230 @@
+defmodule WhittleAssistant.Chat do
+  @moduledoc """
+  The assistant's chat. Each message goes where Whittle would send it, and the
+  reply comes back as data the page draws with the kit, as yaah draws its UI:
+
+  - "make a widget that shows my containers" (or `/widget …`) makes a widget, as
+    `whittle-assistant widget make` does, and it lands on the panel the chat was opened from.
+  - With Whittle's `assistant` model added, anything about panels and widgets
+    ("put battery first", "a new panel called Work", "remove the clock widget")
+    becomes one action, done by `WhittleAssistant.Ops`. Removing asks first.
+  - "@containers only show the names" changes that widget's look: the large
+    model writes a new tree from the old one, and it's checked before it's kept.
+  - Anything else is asked the way `whittle run` asks it: the smallest model
+    that takes it answers, and its rows come back as stats or a table. Any such
+    answer can be pinned to the panel as a widget.
+  - When no small model takes it, the large model answers, through `whittle acp`.
+    It may add a tree of the kit's components to its words, in a `kit` block,
+    which is checked like any tree, and only draws: it can't run anything.
+
+  A reply: `%{"kind" => "answer" | "widget" | "edited", "text", "model",
+  "request", "result", "view", "widget", "pin"}`, the keys that apply.
+  """
+
+  alias WhittleAssistant.{Design, Kit, Large, Ops, Panel, Whittle, Widgets}
+
+  @input 2_000
+  @turns 6
+
+  @doc """
+  Answers one message. `history` is the conversation so far, `[%{"role" =>
+  "you" | "whittle", "text" => ...}]`, of which the last few go to the large model.
+  """
+  def say(text, history \\ [], panel \\ nil) do
+    text = text |> to_string() |> String.trim()
+
+    cond do
+      text == "" -> {:error, "Type something first."}
+      byte_size(text) > @input -> {:error, "That's too long. Keep it under #{@input} characters."}
+      match = Regex.run(~r/^@([a-z0-9][a-z0-9-]{0,39})\s+(.+)$/s, text) -> edit(Enum.at(match, 1), Enum.at(match, 2))
+      reply = Ops.ask(text, panel) -> {:ok, reply}
+      description = widget_request(text) -> make(description, panel)
+      true -> answer(text, history)
+    end
+  end
+
+  @doc false
+  # What to make, when the message asks for a widget; nil otherwise.
+  def widget_request(text) do
+    patterns = [
+      ~r/^\/widget\s+(.+)$/is,
+      ~r/^(?:please\s+)?(?:make|create|build|add|give)\s+(?:me\s+)?(?:a\s+|an\s+|another\s+)?(?:new\s+)?widget\s*(?:(?:that|which|to)\s+(?:shows?|lists?|tracks?|watch(?:es)?|says?)|that|which|to|for|of|with|showing|listing|about|:|,)?\s+(.+)$/is,
+      ~r/^(?:please\s+)?(?:pin|add)\s+(.+?)\s+to\s+(?:my\s+|the\s+)?panel\.?$/is
+    ]
+
+    Enum.find_value(patterns, fn re ->
+      case Regex.run(re, text) do
+        [_, what] -> what |> String.trim() |> String.trim_trailing(".")
+        _ -> nil
+      end
+    end)
+  end
+
+  @doc "Pins an answer to a panel (the first, with none): a widget that asks `model` for `request`."
+  def pin(request, model, panel \\ nil)
+
+  def pin(request, model, panel) when is_binary(request) and is_binary(model) do
+    with {:ok, on} <- Panel.get(panel),
+         {:ok, widget} <- Widgets.make(request, model: model, unique: true),
+         {:ok, _} <- Panel.place(widget["name"], on["id"]) do
+      {:ok, %{"kind" => "widget", "widget" => widget, "panel" => on["id"], "text" => made(widget, on)}}
+    end
+  end
+
+  def pin(_, _, _), do: {:error, "Say what to pin: a request and the model that answered it."}
+
+  defp make(description, panel) do
+    with {:ok, on} <- Panel.get(panel),
+         {:ok, widget} <- Widgets.make(description, unique: true),
+         {:ok, _} <- Panel.place(widget["name"], on["id"]) do
+      {:ok, %{"kind" => "widget", "widget" => widget, "panel" => on["id"], "text" => made(widget, on)}}
+    end
+  end
+
+  defp made(widget, on) do
+    note = if widget["note"], do: " It can't run yet: #{widget["note"]}", else: ""
+    "Made #{widget["name"]}, asking #{widget["model"]}. It's on #{on["name"]}.#{note}"
+  end
+
+  # ---- Changing a widget's look ----
+
+  defp edit(name, instruction) do
+    with {:ok, widget} <- Widgets.get(name),
+         {:ok, text} <- Large.ask(edit_prompt(widget, instruction)),
+         {:ok, tree} <- tree_in(text),
+         :ok <- Kit.check(tree),
+         {:ok, widget} <- Widgets.put_view(widget["name"], tree) do
+      {:ok, %{"kind" => "edited", "widget" => widget, "panel" => Panel.of(widget["name"]), "text" => "#{widget["name"]} looks new. It's changed wherever it shows."}}
+    else
+      {:error, why} -> {:error, "#{name} didn't change. #{why}"}
+    end
+  end
+
+  @doc false
+  def edit_prompt(widget, instruction) do
+    """
+    A widget on a Mac shows what a small model answers. Change how it looks.
+
+    It asks the #{widget["model"]} model "#{widget["request"]}". Its look is a JSON tree of components:
+    #{JSON.encode!(widget["view"])}
+
+    The change asked for: #{instruction}
+
+    The components:
+    #{Kit.brief()}
+
+    A node is text, a component {"type", "props", "children"}, {"each": "PATH", "as": "row", "children": [...]} or {"if": "PATH", "children": [...], "else": [...]}.
+    Text and props can read {{result.view.rows}}, {{result.view.rows.length}}, {{result.answer}}, and inside an each {{row.title}}, {{row.subtitle}}, {{row.tag}} and {{row.field.NAME}}.
+    The tree must keep one {"type": "result"} somewhere, such as in a tab, so questions and errors still show.
+
+    Reply with the whole new tree as JSON only, nothing else.
+    """
+  end
+
+  # ---- Answering ----
+
+  defp answer(text, history) do
+    case Whittle.run(["run", "--why", "--json", "--", text]) do
+      {:ok, %{"model" => model}} when is_binary(model) -> small(model, text)
+      {:ok, %{}} -> large(text, history)
+      {:ok, _} -> {:error, "Whittle didn't say which model takes that."}
+      error -> error
+    end
+  end
+
+  defp small(model, text) do
+    case Whittle.run(["run", "--json", "--model", model, "--", text]) do
+      {:ok, %{} = result} ->
+        {:ok,
+         %{
+           "kind" => "answer",
+           "model" => model,
+           "request" => text,
+           "result" => result,
+           "view" => Design.inline(result),
+           "pin" => %{"request" => text, "model" => model}
+         }}
+
+      {:ok, _} ->
+        {:error, "#{model} answered in a way the assistant doesn't know."}
+
+      {:error, why} ->
+        {:ok,
+         %{
+           "kind" => "answer",
+           "model" => model,
+           "request" => text,
+           "result" => %{"status" => "error", "why" => why},
+           "view" => [%{"type" => "result"}]
+         }}
+    end
+  end
+
+  defp large(text, history) do
+    with {:ok, said} <- Large.ask(large_prompt(text, history)) do
+      {words, view} = split(said)
+
+      {:ok,
+       %{
+         "kind" => "answer",
+         "model" => "large",
+         "request" => text,
+         "text" => words,
+         "view" => view,
+         "pin" => %{"request" => text, "model" => "large"}
+       }}
+    end
+  end
+
+  @doc false
+  def large_prompt(text, history) do
+    earlier =
+      history
+      |> List.wrap()
+      |> Enum.filter(&(is_map(&1) and is_binary(&1["text"])))
+      |> Enum.take(-@turns)
+      |> Enum.map_join("\n", fn turn ->
+        "#{if turn["role"] == "you", do: "Person", else: "You"}: #{String.slice(turn["text"], 0, @input)}"
+      end)
+
+    """
+    You are Whittle Assistant, on someone's Mac. Answer plainly and briefly.
+    #{if earlier != "", do: "\nThe conversation so far:\n#{earlier}\n"}
+    They say: #{text}
+
+    When a table, a few numbers or a list would say it better than sentences, add one block after your words:
+    ```kit
+    [JSON tree]
+    ```
+    A node is text or {"type", "props", "children"}. Put values in props directly. Use only these components:
+    #{Kit.brief(only: Kit.display())}
+    """
+  end
+
+  @doc false
+  # The words, and the tree in a ```kit block if there's one the kit can draw.
+  def split(said) do
+    case Regex.run(~r/```kit\s*\n(.*?)\n?```/s, said, return: :index) do
+      [{start, len}, {js, jl}] ->
+        words = (binary_part(said, 0, start) <> binary_part(said, start + len, byte_size(said) - start - len)) |> String.trim()
+
+        with {:ok, tree} <- JSON.decode(binary_part(said, js, jl)), :ok <- Kit.check_display(tree) do
+          {words, List.wrap(tree)}
+        else
+          _ -> {words, nil}
+        end
+
+      _ ->
+        {String.trim(said), nil}
+    end
+  end
+
+  # The first JSON array or object in what the large model wrote.
+  defp tree_in(text) do
+    with [json] <- Regex.run(~r/[\[{].*[\]}]/s, text), {:ok, tree} <- JSON.decode(json) do
+      {:ok, tree}
+    else
+      _ -> {:error, "The large model didn't answer with a tree."}
+    end
+  end
+end

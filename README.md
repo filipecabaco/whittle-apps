@@ -1,42 +1,103 @@
-# whittle-apps
+# Whittle Assistant
 
-Small apps and widgets built on [Whittle](https://github.com/filipecabaco/whittle), the harness for small local models on your Mac, behind one command, `whittle-apps`: micro apps, and a Raycast extension. Whittle stays the harness; the apps here only talk to it through its public interfaces: the `whittle` command with `--json` output, ACP (`whittle acp`), MCP (`whittle mcp`) and `whittle serve`. None of them reach into Whittle's internals.
+A panel of widgets and a chat, on [Whittle](https://github.com/filipecabaco/whittle)'s models on your Mac. Whittle is the harness for small local models; the assistant is one command, `whittle-assistant`, a page at `http://127.0.0.1:4749`, a Mac app that's on its way, and a Raycast extension. It only talks to Whittle through its public interfaces: the `whittle` command with `--json` output, ACP (`whittle acp`), MCP (`whittle mcp`) and `whittle serve`. It never reaches into Whittle's internals.
 
-Website: https://filipecabaco.github.io/whittle-apps/
+Website: https://filipecabaco.github.io/whittle-assistant/
 
 ## Install
 
 On a Mac with Apple silicon and [Raycast](https://www.raycast.com):
 
 ```sh
-curl -fsSL https://filipecabaco.github.io/whittle-apps/install.sh | sh
+curl -fsSL https://filipecabaco.github.io/whittle-assistant/install.sh | sh
 ```
 
-The [script](site/install.sh) checks that Raycast is there and that Whittle answers. If Whittle isn't installed, it offers to run [Whittle's installer](https://filipecabaco.github.io/whittle/#install) first; then run `whittle setup` for the models. It downloads the latest release, checks each file's SHA-256, puts the `whittle-apps` command next to `whittle`, the extension in `~/.local/share/whittle-apps/raycast`, and has Raycast import it. Raycast asks first. For the widgets, then run Manage Widgets in Raycast. If nothing opens, run Import Extension in Raycast and choose that folder. Raycast keeps its own copy, so run the installer again to update everything. `WHITTLE_APPS_VERSION=v0.1.N` picks a release.
+The [script](site/install.sh) checks that Raycast is there and that Whittle answers. If Whittle isn't installed, it offers to run [Whittle's installer](https://filipecabaco.github.io/whittle/#install) first; then run `whittle setup` for the models. It downloads the latest release, checks each file's SHA-256, puts the `whittle-assistant` command next to `whittle`, the extension in `~/.local/share/whittle-assistant/raycast`, and has Raycast import it. Raycast asks first. If nothing opens, run Import Extension in Raycast and choose that folder. Raycast keeps its own copy, so run the installer again to update everything. `WHITTLE_ASSISTANT_VERSION=v0.1.N` picks a release.
+
+Then:
+
+```sh
+whittle-assistant open
+```
+
+### Coming from whittle-apps
+
+The assistant was called `whittle-apps`, and its widgets were micro apps, made with `whittle-micro` before that. The installer moves `~/.local/share/whittle-apps` to `~/.local/share/whittle-assistant` when the new folder isn't there yet, and renames its `micro` folder to `widgets`. It turns an old `whittle-apps` into a shim for `whittle-assistant`, and an old `whittle-micro` into a shim for `whittle-assistant widget`, so scripts that use them keep working. `whittle-assistant micro` still works too, as another name for `widget`.
 
 ## One command
 
-Everything here is behind `whittle-apps`:
-
 ```sh
-whittle-apps status      # what's installed: Whittle, the Raycast extension, micro apps
-whittle-apps raycast     # have Raycast import the extension again (Raycast asks first)
-whittle-apps micro ...   # micro apps, below
-whittle-apps help
+whittle-assistant open               # the assistant: the app if it's installed, otherwise the browser
+whittle-assistant open --browser     # the browser, even with the app installed
+whittle-assistant serve              # serve it at http://127.0.0.1:4749 (--idle MINUTES, 0: never stop)
+whittle-assistant chat "TEXT"        # ask in the chat from a terminal (--json)
+whittle-assistant widget ...         # widgets, below
+whittle-assistant panel ...          # panels: list, add, rename, remove
+whittle-assistant status             # what's installed: Whittle, the Raycast extension, widgets, and whether it's serving
+whittle-assistant raycast            # have Raycast import the extension again (Raycast asks first)
+whittle-assistant version
 ```
 
-`whittle-apps` keeps everything in `~/.local/share/whittle-apps` (`WHITTLE_APPS_HOME`): the extension in `raycast`, micro apps in `micro`. Micro apps were a command of their own, `whittle-micro`, before v0.1.6. The installer turns an old `whittle-micro` into a shim for `whittle-apps micro`, so it keeps working.
+`open` starts the server if it isn't running. The server stops after an hour unused.
 
-## Micro apps
+Everything is kept in `~/.local/share/whittle-assistant` (`WHITTLE_ASSISTANT_HOME`):
 
-`whittle-apps micro` makes micro apps: small pages that each ask one of Whittle's models on this Mac.
+- `widgets/`: one JSON file per widget (`WHITTLE_WIDGETS_HOME` moves it).
+- `panel.json`: the panels, each with its name, its widgets in order, their sizes and which are hidden.
+- `raycast/`: the extension, as the installer put it.
+- `key`: written while the assistant serves, readable only by you, for the Raycast extension.
+
+## Panels
+
+A panel is a named set of widgets, such as "My Machine", "Docker" or "Work", each asking one of Whittle's models. `whittle-assistant open` shows the first, and the rail lists them all, with New panel at the end. Press Edit to rename a panel or remove it, and to arrange its widgets: drag one, or use Earlier and Later. Make it small, medium or wide, move it to another panel, hide it, remove it, or press Change in chat to change how it looks. Removing a panel doesn't remove its widgets: they move to the first panel. From a terminal:
 
 ```sh
-whittle-apps micro make "which docker containers are running" --name containers
+whittle-assistant panel                         # every panel
+whittle-assistant panel add "Docker"
+whittle-assistant panel rename main "My Machine"
+whittle-assistant widget make --panel docker "which docker containers are running"
+whittle-assistant widget move containers docker
+whittle-assistant widget list
+whittle-assistant widget size containers wide
+whittle-assistant widget hide containers        # show puts it back
+```
+
+A widget made in the chat lands on the panel you last looked at. One made from Raycast, or by the command without `--panel`, lands on the first.
+
+## The chat
+
+The chat sits beside the panel. Each message goes where Whittle would send it: the assistant asks `whittle run --why --json` which model takes it, then runs it on that model. Lists and readings come back as tables and stats, drawn with the same components as the widgets. Any of those answers can be pinned to the panel you last looked at, which makes it a widget that asks the same model the same thing.
+
+- "make a widget that shows which docker containers are running", or `/widget which docker containers are running`, makes a widget, as `whittle-assistant widget make` does.
+- "@containers only show the names" asks the large model to rewrite that widget's tree of components. The new tree is checked like any other before it's kept.
+- When no small model takes a message, Whittle's large model answers, through `whittle acp`.
+
+The large model may add a `kit` block after its words: a tree of the kit's components, such as a table or a few stats. The assistant checks that it holds only display components (no fields, buttons or anything that runs a model) before it draws it, and draws text as text. So the reply is data and the page draws it, the idea borrowed from yaah, an app that renders UI in chat: a reply can show a table, but it can't run anything.
+
+`whittle-assistant chat "which docker containers are running"` asks the same way from a terminal.
+
+### Arranging panels in the chat
+
+`models/assistant.json` is a Whittle model that knows the assistant: "a new panel called Work", "move containers to the Docker dashboard", "make battery wide", "put the clock last", "hide weather", "remove the Travel panel". It only writes one action as JSON, such as `{"do": "position", "widget": "clock", "position": "last"}`, and runs nothing. The assistant does the action, with the same checks as the page and the command, and asks before it removes anything. It passes its 25 tests on Whittle's medium model.
+
+Add it once, and agree to it in the terminal:
+
+```sh
+whittle add models/assistant.json
+```
+
+The assistant asks it only when a message says panel, dashboard or widget, or names one that's there. Without it, the chat still makes widgets from "make a widget that…". To arrange from a terminal: `whittle-assistant widget position NAME first|last|N`, along with `move`, `size`, `hide` and `panel`.
+
+## Widgets
+
+`whittle-assistant widget` makes widgets: small pages that each ask one of Whittle's models on this Mac.
+
+```sh
+whittle-assistant widget make "which docker containers are running" --name containers
 # Made containers, a board that runs every 30 seconds, asking docker.
 # Its page shows a count and a table, with Names, Status.
-whittle-apps micro open containers                 # serves it at http://127.0.0.1:4749 and opens it
-whittle-apps micro list
+whittle-assistant widget open containers      # on a page of its own
+whittle-assistant widget run containers --json
 ```
 
 Making one writes no code. Whittle picks the model, with `whittle run --why --json`, as it would for any request. The model's kind picks one of three tested blocks, which `--as` overrides:
@@ -45,53 +106,84 @@ Making one writes no code. Whittle picks the model, with `whittle run --why --js
 - `ask`, for a model that answers (`text`, `writer`, `chain`): what you type goes to it.
 - `paste`, for a model that reads text (`tool`, such as `leak-guard` or `jq`): the text goes to Whittle as a file in a folder of its own, removed afterwards.
 
-A board's page is designed from its first answer. While it's made, whittle-apps asks the model once, as the page would, without `--yes`, so nothing changes. It reads the answer's shape and composes the components below, writing no code and asking no other model:
+A board is designed from its first answer. While it's made, the assistant asks the model once, as the panel would, without `--yes`, so nothing changes. It reads the answer's shape and composes the components below, writing no code and asking no other model:
 
 - Readings, where Whittle gives each row just a `Name` and a `Value` (battery, the time in Tokyo and Lisbon, what's using the processor): a stat for each.
 - A list (containers, pods): a count, then a table whose columns are the fields Whittle chose to show, named as the command named them (`Names`, `Ready`, `Status`), the state as a badge.
 - No rows, an error, or a question: the block's own look.
 
-The page fills the same design with every new answer. `whittle-apps micro design NAME` designs it again from what the model answers now, and `--plain` keeps the block's look.
+The widget fills the same design with every new answer. `whittle-assistant widget design NAME` designs it again from what the model answers now, and `--plain` keeps the block's look.
 
 ### Large models
 
-Whittle sorts a request by comparing it with short ones each model takes, such as "my linear issues", so a long description of an app finds no small model. Then whittle-apps asks Whittle's large model (the one `whittle large` lists as the default), through `whittle acp`:
+Whittle sorts a request by comparing it with short ones each model takes, such as "my linear issues", so a long description of a widget finds no small model. Then the assistant asks Whittle's large model (the one `whittle large` lists as the default), through `whittle acp`:
 
 ```sh
-whittle-apps micro make "Linear counter with all the tasks assigned to me and their state if they are not done, cancelled, duplicated, etc" --name linear-tracker
+whittle-assistant widget make "Linear counter with all the tasks assigned to me and their state if they are not done, cancelled, duplicated, etc" --name linear-tracker
 # Made linear-tracker, a board that runs every 30 seconds, asking linear with "my linear issues", as the large model put it.
 ```
 
 - The large model reads the description and Whittle's small models, each with a request it takes, and says which model and what short request to send it. That request is run on that model once, and kept only if the model takes it. If the model turns it down, what it said (often the commands it has) goes back to the large model once.
-- A model that takes it but can't run yet, such as Linear before `whittle connect linear`, is kept, and `make` says what to do. Then `whittle-apps micro design NAME` designs its page from real data.
-- When no small model can do it, the app asks the large model itself: what you type, or paste, goes to it after the app's own words. `--model large` builds on the large model without asking which.
+- A model that takes it but can't run yet, such as Linear before `whittle connect linear`, is kept, and `make` says what to do. Then `whittle-assistant widget design NAME` designs it from real data.
+- When no small model can do it, the widget asks the large model itself: what you type, or paste, goes to it after the widget's own words. `--model large` builds on the large model without asking which.
 
-The large model only gets words: whittle-apps offers it no files, no terminal and no tools, in a session with an empty folder. Each call starts `whittle acp` and stops it when it's answered, so nothing is left running. It needs a large model added with `whittle large add`; without one, `make` says so. Whittle starts its engine when it's wanted, so the first answer can take a while.
+The large model only gets words: the assistant offers it no files, no terminal and no tools, in a session with an empty folder. Each call starts `whittle acp` and stops it when it's answered, so nothing is left running. It needs a large model added with `whittle large add`; without one, `make` says so. Whittle starts its engine when it's wanted, so the first answer can take a while.
 
 ### Components and themes
 
-Each block's page is a tree of components, like [shadcn/ui](https://ui.shadcn.com)'s: `stack`, `grid`, `card`, `separator`, `tabs`, `heading`, `text`, `badge`, `alert`, `code`, `kbd`, `stat`, `progress`, `table`, `list`, `fields`, `empty`, `skeleton`, `input`, `textarea`, `select`, `button`, `result`, `updated` and `theme`. A tree is JSON: `{"type": "card", "props": {"title": "Containers"}, "children": [...]}`. Props can read the model's answer with `{{result.view.rows.length}}`, an `each` repeats a part for every row, and an `if` shows it only when a value is there.
+Each widget is a tree of components, like [shadcn/ui](https://ui.shadcn.com)'s: `stack`, `grid`, `card`, `separator`, `tabs`, `heading`, `text`, `badge`, `alert`, `code`, `kbd`, `stat`, `progress`, `table`, `list`, `fields`, `empty`, `skeleton`, `input`, `textarea`, `select`, `button`, `result`, `updated` and `theme`. A tree is JSON: `{"type": "card", "props": {"title": "Containers"}, "children": [...]}`. Props can read the model's answer with `{{result.view.rows.length}}`, an `each` repeats a part for every row, and an `if` shows it only when a value is there.
 
 ```sh
-whittle-apps micro components                          # every component, its props and an example
-whittle-apps micro view containers > tree.json         # an app's tree
-whittle-apps micro view containers tree.json           # give it a new one, checked first
-whittle-apps micro check tree.json                     # check a tree without keeping it
+whittle-assistant widget components                      # every component, its props and an example
+whittle-assistant widget view containers > tree.json     # a widget's tree
+whittle-assistant widget view containers tree.json       # give it a new one, checked first
+whittle-assistant widget check tree.json                 # check a tree without keeping it
 ```
 
-A tree is data, never code: whittle-apps checks every type, prop and path before keeping it, and the page draws text as text. Every tree needs a `result`, so the model's answer always has somewhere to go. The gallery at `http://127.0.0.1:4749/kit` shows every component.
+A tree is data, never code: the assistant checks every type, prop and path before keeping it, and the page draws text as text. Every widget's tree needs a `result`, so the model's answer always has somewhere to go. The gallery at `http://127.0.0.1:4749/kit` shows every component.
 
-Pages follow the Mac's light or dark setting. The `theme` component, at the top of every page, switches between System, Light and Dark, and the browser keeps the choice for every app.
+Pages follow the Mac's light or dark setting. The `theme` component switches between System, Light and Dark, and the browser keeps the choice.
 
-An app is one JSON file in `~/.local/share/whittle-apps/micro`. When a command would change something, the page shows what would run, and runs it with `--yes` only once you agree. The server listens on 127.0.0.1 only, answers only a Host of 127.0.0.1 or localhost on its port, turns away other sites' Origin, and runs nothing without a key it makes each time it starts, which only its own pages carry. It stops after an hour unused (`whittle-apps micro serve --idle MINUTES`).
+### The server
 
-`cli/` is the `whittle-apps` command: a Mix project packed by [Ampoule](https://github.com/filipecabaco/ampoule) into one file, so nobody needs Elixir to run it. Its sandbox (`cli/ampoule.toml`) lets it start only `whittle` and `open`, listen only on 4749, and see only `~/.local/share/whittle-apps`, `~/.whittle`, and the folder it starts in, read-only, so `view` and `check` can read a tree. To work on it: `cd cli && mix test`, and `MIX_ENV=prod ampoule release` to pack it.
+When a command would change something, the widget shows what would run, and runs it with `--yes` only once you agree. The server listens on 127.0.0.1 only, answers only a Host of 127.0.0.1 or localhost on its port, turns away other sites' Origin, and runs nothing without a key it makes each time it starts. Its own pages carry the key; the API under `/api` needs it in the `x-assistant-key` header. It's also written to `key` in the assistant's folder, mode 0600, for the Raycast extension. The server stops after an hour unused (`whittle-assistant serve --idle MINUTES`).
+
+`cli/` is the `whittle-assistant` command: a Mix project packed by [Ampoule](https://github.com/filipecabaco/ampoule) into one file, so nobody needs Elixir to run it. Its sandbox (`cli/ampoule.toml`) lets it start only `whittle` and `open`, listen only on 4749, and see only `~/.local/share/whittle-assistant`, `~/.whittle`, and the folder it starts in, read-only, so `view` and `check` can read a tree. To work on it: `cd cli && mix test`, and `MIX_ENV=prod ampoule release` to pack it.
+
+## The Mac app
+
+`app/` is Whittle Assistant as a Mac app. It's a window made with [ex_tauri](https://github.com/filipecabaco/ex_tauri), and behind it runs the same server as `whittle-assistant serve`, packed by Ampoule. The window has a port of its own, and the server also listens on 4749 so Raycast and the command find it. If `whittle-assistant serve` already has 4749, the app keeps to its own port and leaves serve's key alone. Closing the window stops the server.
+
+When the app is installed, `whittle-assistant open` opens it. Otherwise, and with `--browser`, it opens the browser.
+
+CI adds `whittle-assistant-app-aarch64-darwin.zip` to each release. It's signed ad hoc and not notarized, so macOS blocks it at first: right-click it and choose Open. The installer doesn't install it yet.
+
+To build it from a clone (`app/README.md` has more):
+
+```sh
+cd app
+mise install && mise run setup   # Erlang, Elixir, Rust, Ampoule and the Tauri CLI
+mise run dev                     # a window on port 4750, and 4749
+mise run package                 # src-tauri/target/release/bundle/macos/Whittle Assistant.app, and a .dmg
+```
 
 ## Raycast
 
-`raycast/` is a Raycast extension: Ask Whittle, Run a Command, Missed Requests, Make a Widget, Clean Clipboard and Micro Apps, a widget of recent answers, and four widgets you fill with Make a Widget (or `whittle widget "battery and disk"`). It answers faster while `whittle serve` is running.
+`raycast/` is a Raycast extension, and a way into the assistant from the launcher. It's plain JavaScript that Raycast runs as it is, so it needs no Node, npm or compile step.
 
-It's plain JavaScript that Raycast runs as it is, so it needs no Node, npm or compile step. To work on it, install it from a clone instead:
+Its commands:
+
+- **Open Assistant** runs `whittle-assistant open`.
+- **Ask Whittle** is the chat, in Raycast. You can pin an answer to the panel, reply, or carry on in the assistant. If you pick a model or a file, the request goes straight to `whittle run`, since the chat takes neither.
+- **Widgets** lists every panel's widgets, with the panel each is on. Show one in the assistant, open it on its own page, put it in a Raycast widget, or remove it. Typing a description and pressing Return makes a new one.
+- **Make a Widget** makes a widget on the panel, and can also put it in one of the four Raycast widgets.
+- **Run a Command**, **Missed Requests** and **Clean Clipboard** still go straight to Whittle.
+
+Its widgets are Recent Answers, plus Assistant 1 to 4. Each of the four shows the answer of a panel widget you put there. A board runs again as often as it does on the panel, and a widget in Raycast never agrees to a change.
+
+When the assistant is running, the extension uses its API at 127.0.0.1:4749, with the key from `~/.local/share/whittle-assistant/key`. When it isn't, the extension runs `whittle-assistant chat --json`, `widget make --json` or `widget run NAME --json` instead. The extension keeps the name `whittle`, so Raycast updates it in place. What used to be in Whittle's own widget slots (`whittle widget`) doesn't carry over.
+
+To work on it, install it from a clone instead:
 
 ```sh
 elixir install.exs
@@ -99,18 +191,22 @@ elixir install.exs
 
 That checks the extension, checks that Whittle answers, then has Raycast import `raycast/` from the clone through its import-extension link. Run it again after changing anything. `elixir install.exs --dry-run` does the checks and prints the link without opening Raycast.
 
-To check the extension alone (every command and widget has its file, each file parses with `node --check` if Node is installed, and nothing talks to anything but Whittle):
+To check the extension alone (every command and widget has its file, each file parses with `node --check` if Node is installed, and no file names a host other than 127.0.0.1, where `whittle serve` and the assistant listen):
 
 ```sh
 elixir scripts/check-raycast.exs
 ```
 
-### What it uses from Whittle
+## What it uses from Whittle
 
-`whittle run --json` (with `--model`, `--file`, `--command`, and `--yes` once someone agrees; a chain of models answers with `status` and `answer`, or asks with `step` and `shown`), `list --json`, `clean --json` (text on stdin), `retro --json`, `retro teach`, `retro forget`, `retro new`, and `widget --json --slot N`, `widget slots`, `widget draw N`, `widget clear N`. Whittle's README documents these as stable for apps.
+`whittle-assistant` uses `run --json` (with `--model`, `--file`, `--command`, `--target`, `--repo`, `--count` and `--yes`), `list --json`, and `run --why --json`, `{model, why, needs}`, to decide which model a message or a widget asks. It uses `whittle acp` for the large model: its session lists the small models, each with a request it takes, and a prompt that starts with `/large` goes to the large model. Whittle's README doesn't list `--why --json` as stable yet.
 
-`whittle-apps micro` uses `run --json` (with `--model`, `--file`, `--command`, `--target`, `--repo`, `--count` and `--yes`), `list --json`, and `run --why --json`, `{model, why, needs}`, to decide which model an app asks, and `whittle acp` for the large model: its session lists the small models, each with a request it takes, and a prompt that starts with `/large` goes to the large model. Whittle's README doesn't list `--why --json` as stable yet.
+The Raycast extension uses `run --json` (with `--model`, `--file`, `--command`, and `--yes` once someone agrees; a chain of models answers with `status` and `answer`, or asks with `step` and `shown`), `list --json`, `clean --json` (text on stdin), `retro --json`, `retro teach`, `retro forget`, and `retro new`. Whittle's README documents these as stable for apps. From the assistant it uses `whittle-assistant open`, `chat --json` and `widget list|make|run|remove|open`, and `/health`, `/api/chat`, `/api/panel` (every widget, with its panel), `/api/widgets`, `/api/widgets/NAME/run` and `DELETE /api/widgets/NAME`. `scripts/check-raycast.exs` makes sure it reaches only 127.0.0.1:4748 and 127.0.0.1:4749, and starts only `whittle` and `whittle-assistant`.
 
 ## The website
 
-`site/` builds into `docs/` with `elixir site/build.exs`; the commands and widgets it lists are read from `raycast/package.json`. It shares Whittle's design (Whittle's `DESIGN.md`). CI (`.github/workflows/ci.yml`) checks the extension, tests `whittle-apps` and builds the site on every push. On `main` it packs `raycast/` as `whittle-raycast.tar.gz` and `cli/` with Ampoule as `whittle-apps-aarch64-darwin`, each with its SHA-256, releases them as `v0.1.N` (N is the run number), then publishes the site, with `install.sh`, to GitHub Pages. Pages must be set to deploy from GitHub Actions in the repository's settings.
+`site/` builds into `docs/` with `elixir site/build.exs`; the Raycast commands and widgets it lists are read from `raycast/package.json`. `docs/` isn't committed. The site shares Whittle's design (Whittle's `DESIGN.md`).
+
+## CI
+
+`.github/workflows/ci.yml` checks the extension, tests `whittle-assistant`, builds the site and checks that `site/install.sh` parses, on every push and pull request. On `main` it packs `raycast/` as `whittle-raycast.tar.gz` and `cli/` with Ampoule as `whittle-assistant-aarch64-darwin`, each with its SHA-256, releases them as `v0.1.N` (N is the run number), then publishes the site, with `install.sh`, to GitHub Pages. Pages must be set to deploy from GitHub Actions in the repository's settings.

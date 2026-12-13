@@ -1,12 +1,12 @@
-# How Ampoule packs whittle-apps into one file: `ampoule release`.
+# How Ampoule packs whittle-assistant into one file: `ampoule release`.
 home = "host"
-main = "WhittleApps.CLI.main"
+main = "WhittleAssistant.CLI.main"
 
-# Micro apps are served here, on this Mac only.
+# The assistant is served here, on this Mac only.
 [network]
 listen = [4749]
 
-# whittle is the only thing micro apps talk to. open shows an app in the browser, and has Raycast import the extension.
+# whittle is the only thing widgets and the chat talk to. open shows the assistant (the app, or the browser), and has Raycast import the extension.
 [process]
 allow = ["whittle", "/usr/bin/open"]
 
@@ -15,9 +15,9 @@ allow = ["whittle", "/usr/bin/open"]
 host = "$PWD"
 ro = true
 
-# Each app is one small JSON file, kept here.
+# Each widget is one small JSON file, kept here, with the panel's layout and the key while it serves.
 [[mounts]]
-host = "~/.local/share/whittle-apps"
+host = "~/.local/share/whittle-assistant"
 create = true
 
 # Where whittle runs, as the Raycast extension runs it.

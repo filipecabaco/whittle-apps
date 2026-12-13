@@ -1,0 +1,347 @@
+defmodule WhittleAssistant.Server do
+  @moduledoc """
+  Serves the assistant at http://127.0.0.1:4749: the panel and the chat at `/`,
+  each widget at `/w/NAME`, and the JSON the page, the Raycast extension and
+  the desktop app use under `/api`.
+
+  Anyone on this Mac can reach the port, and any web page can send requests to
+  it, so: it listens on 127.0.0.1 only, answers only a Host of 127.0.0.1 or
+  localhost on a port it listens on (which stops DNS rebinding), turns away a
+  request whose Origin is another site, and runs nothing without the key it
+  made when it started. Its own pages carry the key. It's also written to `key`
+  in the assistant's folder, readable only by this user, for the Raycast
+  extension, as `whittle serve` keeps its key in `~/.whittle/serve-key`.
+
+  The desktop app serves its window on a port of its own as well as on 4749
+  (see `start/2`), so both are allowed.
+  """
+
+  use Plug.Router
+
+  alias WhittleAssistant.{Chat, Kit, Page, Panel, Widgets}
+
+  @port 4749
+  @header "x-assistant-key"
+
+  def port, do: @port
+  def header, do: @header
+
+  plug(:guard)
+  plug(:match)
+  plug(Plug.Parsers, parsers: [:json], json_decoder: JSON, length: 300_000)
+  plug(:dispatch)
+
+  @doc """
+  Starts serving on `ports` (one, or a list: the first is the one people use).
+  It stops after `idle` minutes with no requests (nil: never). A port that's in
+  use is skipped, unless it's the only one, and doesn't stop the caller.
+
+  The key is written to `key_file/0` only when this run has 4749, since that's
+  where Raycast sends it: a desktop app that finds `whittle-assistant serve`
+  already on 4749 leaves serve's key alone.
+  """
+  def start(ports \\ @port, idle \\ 60) do
+    free = Enum.filter(List.wrap(ports), &free?/1)
+    key = prepare(free, write: false)
+
+    started =
+      for port <- free,
+          {:ok, pid} <- [Bandit.start_link(plug: __MODULE__, ip: {127, 0, 0, 1}, port: port, startup_log: false)],
+          do: {port, pid}
+
+    case started do
+      [] ->
+        {:error, :in_use}
+
+      [{_, pid} | _] ->
+        if List.keymember?(started, @port, 0), do: write_key(key)
+        if idle, do: spawn_link(fn -> watch(idle * 60_000) end)
+        {:ok, pid}
+    end
+  end
+
+  # Whether nothing listens on the port yet. Checked first, because a listener
+  # that fails to start takes the process that linked it down with it.
+  defp free?(port) do
+    case :gen_tcp.listen(port, ip: {127, 0, 0, 1}, reuseaddr: true) do
+      {:ok, socket} -> :gen_tcp.close(socket) == :ok
+      _ -> false
+    end
+  end
+
+  @doc """
+  Makes a new key, for this run only, and notes the ports. Writes the key for
+  local clients when the ports include 4749, unless `write: false`. Returns the key.
+  """
+  def prepare(ports, opts \\ []) do
+    ports = List.wrap(ports)
+    key = Base.url_encode64(:crypto.strong_rand_bytes(24), padding: false)
+    :persistent_term.put({__MODULE__, :key}, key)
+    :persistent_term.put({__MODULE__, :ports}, ports)
+    :persistent_term.put({__MODULE__, :touched}, :atomics.new(1, signed: true))
+    if Keyword.get(opts, :write, true) and @port in ports, do: write_key(key)
+    touch()
+    key
+  end
+
+  @doc "Where the key is written while it serves."
+  def key_file, do: Path.join(WhittleAssistant.home(), "key")
+
+  defp write_key(key) do
+    File.mkdir_p(WhittleAssistant.home())
+    draft = key_file() <> ".#{System.unique_integer([:positive])}"
+
+    with :ok <- File.write(draft, key), :ok <- File.chmod(draft, 0o600), do: File.rename(draft, key_file())
+  end
+
+  @doc "Whether the assistant is already serving on the port."
+  def serving?(port \\ @port) do
+    case :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false], 1_000) do
+      {:ok, socket} ->
+        :gen_tcp.send(socket, "GET /health HTTP/1.1\r\nHost: 127.0.0.1:#{port}\r\nConnection: close\r\n\r\n")
+        reply = receive_all(socket, "")
+        :gen_tcp.close(socket)
+        reply =~ "whittle-assistant"
+
+      _ ->
+        false
+    end
+  end
+
+  defp receive_all(socket, acc) do
+    case :gen_tcp.recv(socket, 0, 1_000) do
+      {:ok, data} -> receive_all(socket, acc <> data)
+      _ -> acc
+    end
+  end
+
+  get "/health" do
+    send_resp(conn, 200, "whittle-assistant")
+  end
+
+  get "/" do
+    assistant(conn, nil, "panel")
+  end
+
+  # The same page, open on one panel.
+  get "/p/:id" do
+    assistant(conn, id, "panel")
+  end
+
+  # The same page, open on the chat.
+  get "/chat" do
+    assistant(conn, conn.query_params["panel"], "chat")
+  end
+
+  get "/kit" do
+    html(conn, Page.gallery())
+  end
+
+  # The kit is part of the binary; nothing on a page comes from anywhere else.
+  get "/kit.css" do
+    conn |> put_resp_content_type("text/css") |> put_resp_header("cache-control", "no-cache") |> send_resp(200, Page.css())
+  end
+
+  get "/kit.js" do
+    conn |> put_resp_content_type("text/javascript") |> put_resp_header("cache-control", "no-cache") |> send_resp(200, Page.js())
+  end
+
+  get "/assistant.js" do
+    conn |> put_resp_content_type("text/javascript") |> put_resp_header("cache-control", "no-cache") |> send_resp(200, Page.assistant_js())
+  end
+
+  get "/w/:name" do
+    case Widgets.get(name) do
+      {:ok, widget} -> html(conn, Page.widget(widget, key()))
+      {:error, why} -> html(conn, 404, Page.missing(why))
+    end
+  end
+
+  # Where micro apps used to be.
+  get "/a/:name" do
+    conn |> put_resp_header("location", "/w/#{URI.encode_www_form(name)}") |> send_resp(301, "")
+  end
+
+  post "/w/:name/run" do
+    keyed(conn, fn -> with {:ok, widget} <- Widgets.get(name), do: Widgets.run(widget, conn.body_params) end)
+  end
+
+  # ---- The API: the page, Raycast and the desktop app. Every call needs the key. ----
+
+  get "/api/panels" do
+    keyed(conn, fn -> {:ok, %{"panels" => Panel.list(), "sizes" => Panel.sizes()}} end)
+  end
+
+  post "/api/panels" do
+    keyed(conn, fn -> with {:ok, panel} <- Panel.add(conn.body_params["name"]), do: board(panel["id"]) end)
+  end
+
+  get "/api/panels/:id" do
+    keyed(conn, fn -> board(id) end)
+  end
+
+  put "/api/panels/:id" do
+    keyed(conn, fn -> with {:ok, _} <- Panel.put(id, conn.body_params), do: board(id) end)
+  end
+
+  delete "/api/panels/:id" do
+    keyed(conn, fn -> with {:ok, _} <- Panel.remove(id), do: {:ok, %{"panels" => Panel.list()}} end)
+  end
+
+  # Moves a widget here: {"name", "from"}, where from is the panel it leaves.
+  post "/api/panels/:id/widgets" do
+    keyed(conn, fn ->
+      with %{"name" => name} when is_binary(name) <- conn.body_params,
+           {:ok, _} <- Panel.place(name, id, conn.body_params["from"] || :all) do
+        board(id)
+      else
+        {:error, why} -> {:error, why}
+        _ -> {:error, "Say which widget."}
+      end
+    end)
+  end
+
+  # Every widget on every panel, each with its panel, for Raycast: panel by panel, in order.
+  get "/api/panel" do
+    keyed(conn, fn ->
+      widgets =
+        for p <- Panel.list(), w <- Panel.layout(p["id"], hidden: true),
+            do: Map.merge(w, %{"panel" => p["id"], "panel_name" => p["name"]})
+
+      {:ok, %{"widgets" => widgets, "panels" => Panel.list(), "sizes" => Panel.sizes()}}
+    end)
+  end
+
+  post "/api/chat" do
+    keyed(conn, fn -> Chat.say(conn.body_params["text"], conn.body_params["history"], conn.body_params["panel"]) end)
+  end
+
+  # An action the chat asked to agree to, such as removing a panel: {"action", "panel", "yes"}.
+  post "/api/do" do
+    keyed(conn, fn ->
+      p = conn.body_params
+      WhittleAssistant.Ops.act(p["action"], p["panel"], yes: p["yes"] == true)
+    end)
+  end
+
+  # Runs a model once, as the chat did, for a reply's questions and changes to agree to.
+  post "/api/run" do
+    keyed(conn, fn ->
+      params = conn.body_params
+
+      case params["model"] do
+        model when is_binary(model) and model != "large" -> Widgets.run(%{"model" => model, "block" => "ask"}, params)
+        _ -> {:error, "Say which model."}
+      end
+    end)
+  end
+
+  get "/api/widgets" do
+    keyed(conn, fn -> {:ok, Widgets.list()} end)
+  end
+
+  # A widget from a description, as the chat makes one, or an answer pinned: request and model.
+  post "/api/widgets" do
+    keyed(conn, fn ->
+      case conn.body_params do
+        %{"request" => request, "model" => model} when is_binary(model) -> Chat.pin(request, model, conn.body_params["panel"])
+        %{"request" => request} -> Chat.say("/widget " <> to_string(request), [], conn.body_params["panel"])
+        _ -> {:error, "Say what the widget is for."}
+      end
+    end)
+  end
+
+  post "/api/widgets/:name/run" do
+    keyed(conn, fn -> with {:ok, widget} <- Widgets.get(name), do: Widgets.run(widget, conn.body_params) end)
+  end
+
+  put "/api/widgets/:name/view" do
+    keyed(conn, fn -> Widgets.put_view(name, conn.body_params["view"]) end)
+  end
+
+  delete "/api/widgets/:name" do
+    keyed(conn, fn -> Widgets.remove(name) end)
+  end
+
+  get "/api/components" do
+    keyed(conn, fn -> {:ok, Kit.catalog()} end)
+  end
+
+  match _ do
+    send_resp(conn, 404, "Not here.")
+  end
+
+  # Before anything else: only this Mac's own pages, at this address.
+  defp guard(conn, _) do
+    touch()
+    ports = :persistent_term.get({__MODULE__, :ports}, [@port])
+    here = Enum.flat_map(ports, &["http://127.0.0.1:#{&1}", "http://localhost:#{&1}"])
+
+    cond do
+      conn.host not in ["127.0.0.1", "localhost"] or conn.port not in ports ->
+        conn |> send_resp(403, "Not allowed.") |> halt()
+
+      (origin = conn |> get_req_header("origin") |> List.first()) && origin not in here ->
+        conn |> send_resp(403, "Not allowed.") |> halt()
+
+      true ->
+        conn
+        |> put_resp_header("x-frame-options", "DENY")
+        |> put_resp_header("referrer-policy", "no-referrer")
+        |> put_resp_header(
+          "content-security-policy",
+          "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+        )
+    end
+  end
+
+  # Runs `fun` only with the key, and sends what it gives as JSON.
+  defp keyed(conn, fun) do
+    given = conn |> get_req_header(@header) |> List.first()
+
+    if is_binary(given) and Plug.Crypto.secure_compare(given, key()) do
+      case fun.() do
+        {:ok, value} -> json(conn, 200, value)
+        {:error, why} -> json(conn, 422, %{"status" => "error", "why" => why})
+      end
+    else
+      json(conn, 403, %{"status" => "error", "why" => "This page is from an older whittle-assistant. Reload it."})
+    end
+  end
+
+  defp key, do: :persistent_term.get({__MODULE__, :key})
+
+  # A panel as the page draws it: which it is, its widgets, and the others.
+  defp board(id) do
+    with {:ok, panel} <- Panel.get(id) do
+      {:ok,
+       %{
+         "panel" => Map.take(panel, ~w(id name)),
+         "widgets" => Panel.layout(panel["id"], hidden: true),
+         "panels" => Panel.list(),
+         "sizes" => Panel.sizes()
+       }}
+    end
+  end
+
+  defp assistant(conn, id, view) do
+    case board(id) do
+      {:ok, board} -> html(conn, Page.assistant(board, key(), view))
+      {:error, why} -> html(conn, 404, Page.missing(why))
+    end
+  end
+
+  defp html(conn, status \\ 200, body), do: conn |> put_resp_content_type("text/html") |> send_resp(status, body)
+  defp json(conn, status, body), do: conn |> put_resp_content_type("application/json") |> send_resp(status, JSON.encode!(body))
+
+  # When it was last asked anything, for stopping once it's unused.
+  defp touch do
+    if touched = :persistent_term.get({__MODULE__, :touched}, nil), do: :atomics.put(touched, 1, System.monotonic_time(:millisecond))
+  end
+
+  defp watch(idle) do
+    Process.sleep(min(idle, 60_000))
+    unused = System.monotonic_time(:millisecond) - :atomics.get(:persistent_term.get({__MODULE__, :touched}), 1)
+    if unused >= idle, do: System.stop(0), else: watch(idle)
+  end
+end

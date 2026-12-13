@@ -1,27 +1,32 @@
-defmodule WhittleApps.HomeTest do
+defmodule WhittleAssistant.HomeTest do
   use ExUnit.Case, async: false
 
-  alias WhittleApps.Apps
+  alias WhittleAssistant.Widgets
 
   setup do
-    on_exit(fn -> Enum.each(~w(WHITTLE_APPS_HOME WHITTLE_MICRO_HOME), &System.delete_env/1) end)
+    home = System.get_env("WHITTLE_ASSISTANT_HOME")
+
+    on_exit(fn ->
+      System.delete_env("WHITTLE_WIDGETS_HOME")
+      System.put_env("WHITTLE_ASSISTANT_HOME", home)
+    end)
   end
 
-  test "everything is in one folder: the extension in raycast, micro apps in micro" do
-    System.put_env("WHITTLE_APPS_HOME", "/tmp/wa")
-    System.delete_env("WHITTLE_MICRO_HOME")
+  test "everything is in one folder: the extension in raycast, widgets in widgets" do
+    System.put_env("WHITTLE_ASSISTANT_HOME", "/tmp/wa")
+    System.delete_env("WHITTLE_WIDGETS_HOME")
 
-    assert WhittleApps.raycast() == "/tmp/wa/raycast"
-    assert Apps.home() == "/tmp/wa/micro"
+    assert WhittleAssistant.raycast() == "/tmp/wa/raycast"
+    assert Widgets.home() == "/tmp/wa/widgets"
   end
 
-  test "WHITTLE_MICRO_HOME still picks where micro apps are" do
-    System.put_env("WHITTLE_MICRO_HOME", "/tmp/elsewhere")
-    assert Apps.home() == "/tmp/elsewhere"
+  test "WHITTLE_WIDGETS_HOME picks where widgets are" do
+    System.put_env("WHITTLE_WIDGETS_HOME", "/tmp/elsewhere")
+    assert Widgets.home() == "/tmp/elsewhere"
   end
 
   test "the Raycast link carries the folder, spaces and accents included, and decodes to it" do
-    link = WhittleApps.import_link("/Users/Zoë Ann/raycast")
+    link = WhittleAssistant.import_link("/Users/Zoë Ann/raycast")
 
     assert "raycast://extensions/raycast/developer/import-extension?launchContext=" <> context = link
     refute context =~ " "
@@ -30,12 +35,12 @@ defmodule WhittleApps.HomeTest do
 
   test "the extension's version comes from its package.json, and none without one" do
     home = Path.join(System.tmp_dir!(), "wa-#{System.unique_integer([:positive])}")
-    System.put_env("WHITTLE_APPS_HOME", home)
-    assert WhittleApps.raycast_version() == :error
+    System.put_env("WHITTLE_ASSISTANT_HOME", home)
+    assert WhittleAssistant.raycast_version() == :error
 
-    File.mkdir_p!(WhittleApps.raycast())
-    File.write!(Path.join(WhittleApps.raycast(), "package.json"), ~s({"name":"whittle","version":"1.2.0"}))
-    assert WhittleApps.raycast_version() == {:ok, "1.2.0"}
+    File.mkdir_p!(WhittleAssistant.raycast())
+    File.write!(Path.join(WhittleAssistant.raycast(), "package.json"), ~s({"name":"whittle","version":"1.2.0"}))
+    assert WhittleAssistant.raycast_version() == {:ok, "1.2.0"}
 
     File.rm_rf!(home)
   end

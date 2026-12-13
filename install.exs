@@ -1,5 +1,10 @@
 #!/usr/bin/env elixir
-# Installs the Whittle extension in Raycast, from this clone:
+# Installs Whittle Assistant's Raycast extension from this clone, for working on
+# it. Everyone else uses the installer:
+#
+#   curl -fsSL https://filipecabaco.github.io/whittle-assistant/install.sh | sh
+#
+# From a clone:
 #
 #   elixir install.exs            check it, check Whittle, then have Raycast import it
 #   elixir install.exs --dry-run  do the checks and print the import link, without opening Raycast
@@ -25,7 +30,7 @@ defmodule Install do
       System.cmd("open", [link()], stderr_to_stdout: true)
 
       IO.puts("""
-      Raycast will ask to import Whittle. For the widgets, then run Manage Widgets in Raycast.
+      Raycast will ask to import #{title()}. For the widgets, then run Manage Widgets in Raycast.
       If nothing opens, run Import Extension in Raycast and choose:
       #{@dir}\
       """)
@@ -55,6 +60,16 @@ defmodule Install do
 
       {out, _} ->
         fail("Whittle didn't answer: #{String.trim(out)}")
+    end
+  end
+
+  # What Raycast calls the extension, from its package.json.
+  defp title do
+    with {:ok, body} <- File.read(Path.join(@dir, "package.json")),
+         {:ok, %{"title" => title}} when is_binary(title) <- JSON.decode(body) do
+      title
+    else
+      _ -> "the extension"
     end
   end
 

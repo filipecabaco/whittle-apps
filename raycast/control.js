@@ -27,7 +27,8 @@ function chainAgain({ model }, request, file) {
 
 // What a request led to, starting from its first result, or by running something.
 // `request` and `file` are what was asked, for running a chain again.
-function Result({ request, file, first, start }) {
+// `extra` is more actions, each with a key, for what was asked: such as pinning it.
+function Result({ request, file, first, start, extra = [] }) {
   const [args, setArgs] = useState(first ? null : (start ?? ["run", "--json", "--", request]));
   const [result, setResult] = useState(first);
 
@@ -72,18 +73,18 @@ function Result({ request, file, first, start }) {
       actions: h(ActionPanel, null, h(Action, { title: "Run It", icon: Icon.Play, onAction: () => setArgs(settled(result, { yes: true })) })),
     });
 
-  if (result.status === "error") return h(Detail, { markdown: `# Nothing ran\n\n${fenced(result.why)}` });
+  if (result.status === "error") return h(Detail, { markdown: `# Nothing ran\n\n${fenced(result.why)}`, actions: h(ActionPanel, null, ...extra) });
 
   // No command was for it, so a model that answers did, or a chain of them finished with an answer.
   if (!result.status || result.output === undefined)
     return h(Detail, {
       markdown: fenced(String(result.answer ?? "")),
       metadata: h(Detail.Metadata, null, h(Detail.Metadata.Label, { title: "Answered by", text: result.model })),
-      actions: h(ActionPanel, null, h(Action.CopyToClipboard, { title: "Copy Answer", content: String(result.answer ?? "") })),
+      actions: h(ActionPanel, null, h(Action.CopyToClipboard, { key: "copy", title: "Copy Answer", content: String(result.answer ?? "") }), ...extra),
     });
 
   const again = () => setArgs(settled(result, {}));
-  if (result.view) return h(Rows, { result, again });
+  if (result.view) return h(Rows, { result, again, extra });
 
   return h(Detail, {
     markdown: fenced(result.output),
@@ -93,7 +94,7 @@ function Result({ request, file, first, start }) {
       h(Detail.Metadata.Label, { title: "Model", text: result.model }),
       h(Detail.Metadata.Label, { title: "Ran", text: result.shown }),
     ),
-    actions: h(ActionPanel, null, ...common(result, again)),
+    actions: h(ActionPanel, null, ...common(result, again), ...extra),
   });
 }
 
@@ -120,7 +121,7 @@ function look(tag) {
 }
 
 // Whittle says what goes where. This only draws it.
-function Rows({ result, again }) {
+function Rows({ result, again, extra }) {
   const [details, setDetails] = useState(false);
   const { rows, actions } = result.view;
 
@@ -167,6 +168,7 @@ function Rows({ result, again }) {
         ...more.filter((a) => a.change).map(run),
         h(Action.CopyToClipboard, { key: "title", title: "Copy Title", content: row.title }),
         ...common(result, again),
+        ...extra,
       ),
     });
   };
@@ -186,4 +188,5 @@ function Rows({ result, again }) {
 }
 
 exports.Result = Result;
+exports.look = look;
 exports.default = ({ arguments: { request } }) => h(Result, { request });

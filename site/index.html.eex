@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>whittle-apps: small apps and widgets on Whittle</title>
-  <meta name="description" content="Small apps and widgets built on Whittle, the harness for local AI on your Mac, behind one command: micro apps and a Raycast extension. They use only Whittle's public interfaces.">
+  <title>Whittle Assistant: a panel of widgets and a chat, on Whittle</title>
+  <meta name="description" content="A panel of widgets you can edit and a chat beside it, on Whittle's local models on your Mac. One command, whittle-assistant, and a Raycast extension. It uses only Whittle's public interfaces.">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#E8D7B0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#ECE9E3" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#221B14" media="(prefers-color-scheme: dark)">
-  <link rel="canonical" href="https://filipecabaco.github.io/whittle-apps/">
+  <link rel="canonical" href="https://filipecabaco.github.io/whittle-assistant/">
   <link rel="icon" href="favicon.ico" sizes="32x32">
   <link rel="icon" href="assets/brand/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png">
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="whittle-apps">
-  <meta property="og:title" content="whittle-apps: small apps and widgets on Whittle">
-  <meta property="og:description" content="Small apps and widgets built on Whittle's public interfaces, behind one command: whittle-apps.">
-  <meta property="og:url" content="https://filipecabaco.github.io/whittle-apps/">
+  <meta property="og:site_name" content="Whittle Assistant">
+  <meta property="og:title" content="Whittle Assistant: a panel of widgets and a chat, on Whittle">
+  <meta property="og:description" content="A panel of widgets and a chat on Whittle's local models, behind one command: whittle-assistant.">
+  <meta property="og:url" content="https://filipecabaco.github.io/whittle-assistant/">
   <link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css?v=<%= @v %>">
   <script>
@@ -28,15 +28,15 @@
 <body>
   <a class="skip" href="#main">Skip to the page</a>
   <header class="nav">
-    <a class="brand" href="#top" aria-label="whittle-apps, back to the top">
+    <a class="brand" href="#top" aria-label="Whittle Assistant, back to the top">
       <svg class="logo" viewBox="0 -2 81 19" aria-hidden="true"><path class="logo-mark" d="M0 0H10L17 7V17H0Z"/><path class="logo-chip" d="M11.6 -1.6H18.6V5.4Z"/><g transform="translate(24 0)"><path d="M0 5H2.6V14.4H4.6V8H7.2V14.4H9.2V5H11.8V14.4L9.2 17H2.6L0 14.4Z"/><path d="M13.3 2.6L15.9 0V17H13.3Z"/><path d="M15.9 5H19.3L21.9 7.6V17H19.3V7.6H15.9Z"/><path d="M23.4 5H26V17H23.4Z"/><path d="M24.7 0.2L26.3 1.8L24.7 3.4L23.1 1.8Z"/><path d="M28.7 2.6L31.3 0V14.4H33.9V17H31.3L28.7 14.4Z"/><path d="M36.6 2.6L39.2 0V14.4H41.8V17H39.2L36.6 14.4Z"/><path d="M27.5 5H41.8V7.6H27.5Z"/><path d="M43.3 2.6L45.9 0V17H43.3Z"/><path fill-rule="evenodd" d="M47.4 7.6L50 5H53.4L56 7.6V12H50V14.4H56V17H50L47.4 14.4Z M50 7.6H53.4V9.6H50Z"/></g></svg>
-      <span class="brand-sub" aria-hidden="true">apps</span>
+      <span class="brand-sub" aria-hidden="true">assistant</span>
     </a>
     <nav aria-label="Sections">
-      <a href="#command">One command</a>
+      <a href="#panel">Panel and chat</a>
+      <a href="#widgets">Widgets</a>
+      <a href="#app">Mac app</a>
       <a href="#raycast">Raycast</a>
-      <a href="#micro">Micro apps</a>
-      <a href="#build">Build your own</a>
       <a href="#interfaces">Interfaces</a>
       <a href="#install">Install</a>
     </nav>
@@ -44,97 +44,73 @@
       <button class="theme" type="button" aria-label="Switch between light and dark" title="Light or dark">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2a8 8 0 1 0 0 16z"/><path d="M10 2a8 8 0 0 1 0 16" fill="none"/></svg>
       </button>
-      <a class="gh" href="https://github.com/filipecabaco/whittle-apps">GitHub</a>
+      <a class="gh" href="https://github.com/filipecabaco/whittle-assistant">GitHub</a>
     </div>
   </header>
 
   <main id="main">
     <section class="hero" id="top">
       <div class="hero-copy">
-        <h1>Small apps on Whittle.</h1>
-        <p class="lede">Apps and widgets that put <a href="https://filipecabaco.github.io/whittle/">Whittle</a>'s local models where you already work, behind one command: <code>whittle-apps</code>. Micro apps in the browser, and an extension for Raycast. Whittle stays the harness. The apps only use what it offers every program: the <code>whittle</code> command's JSON, MCP and ACP.</p>
+        <h1>A panel and a chat, on Whittle.</h1>
+        <p class="lede">Whittle Assistant keeps what you check often on a panel of widgets, with a chat beside it. Both ask <a href="https://filipecabaco.github.io/whittle/">Whittle</a>'s models on your Mac. Ask in the chat, pin the answer, and it's a widget. It only uses what Whittle offers every program: the <code>whittle</code> command's JSON, ACP and MCP.</p>
         <div class="cta">
-          <a class="button" href="#install">Install whittle-apps</a>
-          <a class="button quiet" href="#build">Build your own</a>
+          <a class="button" href="#install">Install Whittle Assistant</a>
+          <a class="button quiet" href="#panel">How it works</a>
         </div>
-        <p class="fine">macOS on Apple silicon, with Raycast. The installer offers to install Whittle if it isn't there. The apps add no models and no network access of their own.</p>
+        <p class="fine">macOS on Apple silicon, with Raycast. The installer offers to install Whittle if it isn't there. The assistant adds no models and no network access of its own.</p>
       </div>
-      <pre class="code"><button class="copy" type="button" data-copy="curl -fsSL https://filipecabaco.github.io/whittle-apps/install.sh | sh">Copy</button><span class="dim"># the whittle-apps command and the Raycast extension</span>
-curl -fsSL https://filipecabaco.github.io/whittle-apps/install.sh | sh</pre>
+      <pre class="code"><button class="copy" type="button" data-copy="curl -fsSL https://filipecabaco.github.io/whittle-assistant/install.sh | sh">Copy</button><span class="dim"># the whittle-assistant command and the Raycast extension</span>
+curl -fsSL https://filipecabaco.github.io/whittle-assistant/install.sh | sh
+
+<span class="dim"># the panel and the chat, at 127.0.0.1:4749</span>
+whittle-assistant open</pre>
     </section>
 
-    <section id="command" class="band wood">
+    <section id="panel" class="band wood">
       <div class="wrap split">
         <div class="head">
-          <h2>One command.</h2>
-          <p>The installer puts <code>whittle-apps</code> next to <code>whittle</code>, and everything here goes through it. It keeps everything in one folder, <code>~/.local/share/whittle-apps</code>. To update everything, run the installer again.</p>
-          <pre class="code">whittle-apps status</pre>
+          <h2>The panel, and a chat beside it.</h2>
+          <p><code>whittle-assistant open</code> serves the assistant at <code>127.0.0.1:4749</code> and opens it. The panel is on one side and the chat on the other. Both draw with the same components, so an answer in the chat looks the way it would on the panel.</p>
+          <pre class="code">whittle-assistant open
+whittle-assistant chat "which docker containers are running"</pre>
         </div>
         <ol class="rules">
           <li>
-            <h3>status</h3>
-            <p>What's installed, at a glance: whether Whittle answers and with how many models, the Raycast extension, and your micro apps.</p>
+            <h3>A panel you can edit</h3>
+            <p>Drag a widget to move it, or use Earlier and Later. Make it small, medium or wide, hide it, or remove it. Change in chat starts a message to change how it looks.</p>
           </li>
           <li>
-            <h3>raycast</h3>
-            <p>Has Raycast import the extension again, after an update or if the first import didn't open. Raycast asks first.</p>
+            <h3>The chat asks where Whittle would</h3>
+            <p>Each message goes through <code>whittle run --why --json</code> to the model that takes it. Lists come back as tables and readings as stats. Pin any of those answers, and it's a widget that asks the same model the same thing.</p>
           </li>
           <li>
-            <h3>micro</h3>
-            <p>Makes, opens and designs micro apps: <code>whittle-apps micro make</code>, <code>open</code>, <code>list</code>, <code>design</code>. <code>whittle-apps micro help</code> lists them all.</p>
+            <h3>Make and change widgets by asking</h3>
+            <p>"make a widget that shows my containers", or <code>/widget …</code>, makes one. "@containers only show the names" has the large model rewrite that widget's tree of components, which is checked before it's kept.</p>
           </li>
           <li>
-            <h3>Coming from whittle-micro</h3>
-            <p>It's <code>whittle-apps micro</code> now. The installer turns an old <code>whittle-micro</code> into a shim for it, so scripts that use it keep working.</p>
+            <h3>The large model answers the rest</h3>
+            <p>When no small model takes a message, Whittle's large model answers, through <code>whittle acp</code>. It may add a <code>kit</code> block: a tree of components, such as a table or a few stats.</p>
+          </li>
+          <li>
+            <h3>A reply is data, and the page draws it</h3>
+            <p>A <code>kit</code> block is checked to hold only display components before it's drawn, and text is drawn as text. It can show a table, but it can't run anything. The idea comes from yaah, an app that renders UI in chat.</p>
           </li>
         </ol>
       </div>
     </section>
 
-    <section id="raycast" class="band cut">
+    <section id="widgets" class="band cut">
       <div class="wrap split">
         <div class="head">
-          <h2>Raycast, first.</h2>
-          <p>Ask Whittle's agents from the launcher, run their commands, teach them what they missed, and keep what they find on four widgets. It answers faster while <code>whittle serve</code> runs.</p>
-        </div>
-        <div class="list">
-          <article class="item">
-            <div class="item-name"><h3>Commands</h3><p>From Raycast's search</p></div>
-            <div class="item-body">
-              <dl class="tools">
-                <%= for c <- @commands do %>
-                <dt><code><%= Site.h(c["title"]) %></code></dt><dd><%= Site.h(c["description"]) %></dd>
-                <% end %>
-              </dl>
-            </div>
-          </article>
-          <article class="item">
-            <div class="item-name"><h3>Widgets</h3><p>Added with Manage Widgets</p></div>
-            <div class="item-body">
-              <dl class="tools">
-                <%= for w <- @widgets do %>
-                <dt><code><%= Site.h(w["title"]) %></code></dt><dd><%= Site.h(w["description"]) %></dd>
-                <% end %>
-              </dl>
-              <p>Fill one from Raycast, or from a terminal: <code>whittle widget "battery and disk" --slot 1</code>.</p>
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="micro" class="band wood">
-      <div class="wrap split">
-        <div class="head">
-          <h2>Micro apps.</h2>
-          <p>Describe a small app, and <code>whittle-apps micro</code> makes it on a model on this Mac. It writes no code: Whittle picks the model, as it would for any request, and the model's kind picks one of three tested blocks. When a description is too long for Whittle to sort, its large model picks the small model and the short request to send it, or answers in the app itself when no small model can. Each app is a page at <code>127.0.0.1:4749</code> that asks that one model, and nothing else.</p>
-          <pre class="code">whittle-apps micro make "which docker containers are running" --name containers
-whittle-apps micro open containers</pre>
+          <h2>Widgets.</h2>
+          <p>Describe a widget, and <code>whittle-assistant widget make</code> makes it on a model on this Mac. It writes no code: Whittle picks the model, as it would for any request, and the model's kind picks one of three tested blocks. When a description is too long for Whittle to sort, its large model picks the small model and the short request to send it, or answers in the widget itself when no small model can.</p>
+          <pre class="code">whittle-assistant widget make "which docker containers are running" --name containers
+whittle-assistant widget list</pre>
         </div>
         <ol class="rules">
           <li>
             <h3>Board</h3>
-            <p>For a model that runs commands. It runs the request it was made from, and again every 30 seconds: containers, clocks, pods. Its page is designed from the first answer: readings become stats, and a list becomes a table with the command's own columns.</p>
+            <p>For a model that runs commands. It runs the request it was made from, and again every 30 seconds: containers, clocks, pods. It's designed from the first answer: readings become stats, and a list becomes a table with the command's own columns.</p>
           </li>
           <li>
             <h3>Ask</h3>
@@ -146,53 +122,76 @@ whittle-apps micro open containers</pre>
           </li>
           <li>
             <h3>Made of components</h3>
-            <p>Every page is a tree of components, like shadcn/ui's: cards, tabs, tables, stats, badges, alerts, fields and buttons. Give an app your own tree with <code>whittle-apps micro view</code>. Pages follow the system's light or dark setting, or keep the one you pick.</p>
+            <p>Every widget is a tree of components, like shadcn/ui's: cards, tabs, tables, stats, badges and alerts. Give one your own tree with <code>whittle-assistant widget view</code>; it's checked before it's kept. <code>127.0.0.1:4749/kit</code> shows every component, in light and dark.</p>
           </li>
           <li>
             <h3>Asks before it changes anything</h3>
-            <p>When a command would change something, the app shows what would run and waits for you. The page only works from this Mac, with a key the server makes each time it starts.</p>
+            <p>When a command would change something, the widget shows what would run and waits for you. The server answers only this Mac, and runs nothing without a key it makes each time it starts.</p>
           </li>
         </ol>
       </div>
     </section>
 
-    <section id="build" class="band cut">
+    <section id="app" class="band wood">
       <div class="wrap split">
         <div class="head">
-          <h2>Build your own.</h2>
-          <p>An app is any program that runs <code>whittle</code> and shows what it prints. The Raycast extension is under 800 lines of plain JavaScript, and <code>raycast/shared.js</code> is the part worth copying.</p>
+          <h2>A Mac app, coming.</h2>
+          <p>Whittle Assistant is also being built as a Mac app. It isn't released yet. Once it's installed, <code>whittle-assistant open</code> opens it. Until then, it opens the browser.</p>
+          <!-- app: build steps -->
         </div>
         <ol class="rules">
           <li>
-            <h3>Run whittle, not a shell</h3>
-            <p>Start <code>~/.local/bin/whittle</code> with its arguments as a list, from the folder it may read. Put the request after <code>--</code>, so one that starts with a dash isn't taken as an option.</p>
-            <pre class="code">whittle run --json -- "which docker containers are running"</pre>
+            <h3>The browser, whenever you like</h3>
+            <p><code>whittle-assistant open --browser</code> opens the browser even with the app installed.</p>
           </li>
           <li>
-            <h3>Send private text on stdin</h3>
-            <p>Other programs can see a command's arguments. <code>whittle clean --json</code> reads what to clean from stdin, and hides names, secrets and numbers before you paste it somewhere else.</p>
-          </li>
-          <li>
-            <h3>Read the JSON, and the exit</h3>
-            <p>A model's answer is <code>{model, answer}</code>. A command says its <code>status</code>: <code>done</code>, <code>ask</code> when it would change something, or <code>choose</code>. When it fails, Whittle exits non-zero and says why on stderr.</p>
-          </li>
-          <li>
-            <h3>Ask before anything changes</h3>
-            <p>On <code>ask</code>, show what would run, from <code>shown</code>, and run it again with <code>--yes</code> only once someone agrees.</p>
-          </li>
-          <li>
-            <h3>Talk to Whittle and nothing else</h3>
-            <p>An app runs outside Whittle's sandbox, so it reaches no other host. <code>elixir scripts/check-raycast.exs</code> checks the extension for that.</p>
+            <h3>One folder</h3>
+            <p>Widgets, the panel's layout and the extension are kept in <code>~/.local/share/whittle-assistant</code>, whichever way you open it.</p>
           </li>
         </ol>
+      </div>
+    </section>
+
+    <section id="raycast" class="band cut">
+      <div class="wrap split">
+        <div class="head">
+          <h2>Raycast.</h2>
+          <p>The extension is a way into the assistant from the launcher. It's plain JavaScript, so it needs no Node or npm, and the installer has Raycast import it.</p>
+        </div>
+        <div class="list">
+          <%= if @commands != [] do %>
+          <article class="item">
+            <div class="item-name"><h3>Commands</h3><p>From Raycast's search</p></div>
+            <div class="item-body">
+              <dl class="tools">
+                <%= for c <- @commands do %>
+                <dt><code><%= Site.h(c["title"]) %></code></dt><dd><%= Site.h(c["description"]) %></dd>
+                <% end %>
+              </dl>
+            </div>
+          </article>
+          <% end %>
+          <%= if @widgets != [] do %>
+          <article class="item">
+            <div class="item-name"><h3>Widgets</h3><p>Added with Manage Widgets</p></div>
+            <div class="item-body">
+              <dl class="tools">
+                <%= for w <- @widgets do %>
+                <dt><code><%= Site.h(w["title"]) %></code></dt><dd><%= Site.h(w["description"]) %></dd>
+                <% end %>
+              </dl>
+            </div>
+          </article>
+          <% end %>
+        </div>
       </div>
     </section>
 
     <section id="interfaces" class="band wood">
       <div class="wrap">
         <div class="head">
-          <h2>What Whittle keeps stable.</h2>
-          <p>These are Whittle's public side. Fields may be added, but none is renamed or removed. Its README has every field.</p>
+          <h2>What it uses from Whittle.</h2>
+          <p>Only Whittle's public side. Fields may be added, but none is renamed or removed. Whittle's README has every field.</p>
         </div>
         <div class="list">
           <article class="item">
@@ -200,11 +199,18 @@ whittle-apps micro open containers</pre>
             <div class="item-body">
               <dl class="tools">
                 <dt><code>run --json</code></dt><dd>Answer a request, or run a model's command. <code>--model</code>, <code>--file</code>, <code>--command</code>, <code>--yes</code>.</dd>
+                <dt><code>run --why --json</code></dt><dd>Which model takes a request, without running it. The chat and <code>widget make</code> use it. Not listed as stable yet.</dd>
                 <dt><code>list --json</code></dt><dd>Every model: name, about, kind and whether it's a draft.</dd>
                 <dt><code>clean --json</code></dt><dd>The text on stdin, with private things hidden.</dd>
                 <dt><code>retro --json</code></dt><dd>Requests no model was right for. <code>retro teach</code>, <code>retro new</code> and <code>retro forget</code> act on them.</dd>
-                <dt><code>widget</code></dt><dd>Four widget slots: fill one with <code>--json --slot N</code>, and <code>slots</code>, <code>draw N</code>, <code>clear N</code>.</dd>
+                <dt><code>widget</code></dt><dd>Four Raycast widget slots: fill one with <code>--json --slot N</code>, and <code>slots</code>, <code>draw N</code>, <code>clear N</code>.</dd>
               </dl>
+            </div>
+          </article>
+          <article class="item">
+            <div class="item-name"><h3>ACP</h3><p>For the large model</p></div>
+            <div class="item-body">
+              <p><code>whittle acp</code>, started for each question and stopped when it's answered. A prompt that starts with <code>/large</code> goes to the large model, which gets the words and nothing else: no files, no terminal, no tools.</p>
             </div>
           </article>
           <article class="item">
@@ -214,15 +220,9 @@ whittle-apps micro open containers</pre>
             </div>
           </article>
           <article class="item">
-            <div class="item-name"><h3>ACP</h3><p>For editors and chat apps</p></div>
-            <div class="item-body">
-              <p><code>whittle acp</code>: Whittle as an agent. Each prompt goes to the smallest agent that does it, and the rest to the large model.</p>
-            </div>
-          </article>
-          <article class="item">
             <div class="item-name"><h3>serve</h3><p>On this Mac only</p></div>
             <div class="item-body">
-              <p><code>whittle serve</code> listens at 127.0.0.1:4748, and answers only requests that carry the key in <code>~/.whittle/serve-key</code>. Apps can leave it to <code>whittle</code>, which uses it when it's running.</p>
+              <p><code>whittle serve</code> listens at 127.0.0.1:4748, and answers only requests that carry the key in <code>~/.whittle/serve-key</code>. <code>whittle</code> uses it when it's running, so answers come faster.</p>
             </div>
           </article>
         </div>
@@ -233,7 +233,7 @@ whittle-apps micro open containers</pre>
       <div class="wrap">
         <div class="head">
           <h2>Install it</h2>
-          <p>One command installs everything: the <code>whittle-apps</code> command, for micro apps, and the Raycast extension, plain JavaScript that needs no Node or npm. It checks that Whittle answers, downloads both, checks their SHA-256, and has Raycast import the extension.</p>
+          <p>One command installs the <code>whittle-assistant</code> command and the Raycast extension. It checks that Whittle answers, downloads both, checks their SHA-256, and has Raycast import the extension. Coming from <code>whittle-apps</code>, it moves your widgets over, and the old <code>whittle-apps</code> and <code>whittle-micro</code> commands keep working.</p>
         </div>
         <ol class="steps">
           <li>
@@ -242,12 +242,13 @@ whittle-apps micro open containers</pre>
           </li>
           <li>
             <h3>Run the installer</h3>
-            <pre class="code">curl -fsSL https://filipecabaco.github.io/whittle-apps/install.sh | sh</pre>
+            <pre class="code">curl -fsSL https://filipecabaco.github.io/whittle-assistant/install.sh | sh</pre>
             <p>Without Whittle, it offers to install it first. Then run <code>whittle setup</code> for the models.</p>
           </li>
           <li>
-            <h3>Say yes in Raycast</h3>
-            <p>Raycast asks to import Whittle. For the widgets, run Manage Widgets. If nothing opens, run Import Extension and choose <code>~/.local/share/whittle-apps/raycast</code>. Raycast keeps its own copy, so run the installer again to update. <code>whittle-apps status</code> shows what's installed.</p>
+            <h3>Open it</h3>
+            <pre class="code">whittle-assistant open</pre>
+            <p>Raycast asks to import the extension; say yes. If nothing opens, run Import Extension and choose <code>~/.local/share/whittle-assistant/raycast</code>. Run the installer again to update. <code>whittle-assistant status</code> shows what's installed.</p>
           </li>
         </ol>
       </div>
@@ -257,9 +258,9 @@ whittle-apps micro open containers</pre>
   <footer class="foot">
     <div class="wrap foot-in">
       <svg class="logo" viewBox="0 -2 81 19" aria-hidden="true"><path class="logo-mark" d="M0 0H10L17 7V17H0Z"/><path class="logo-chip" d="M11.6 -1.6H18.6V5.4Z"/><g transform="translate(24 0)"><path d="M0 5H2.6V14.4H4.6V8H7.2V14.4H9.2V5H11.8V14.4L9.2 17H2.6L0 14.4Z"/><path d="M13.3 2.6L15.9 0V17H13.3Z"/><path d="M15.9 5H19.3L21.9 7.6V17H19.3V7.6H15.9Z"/><path d="M23.4 5H26V17H23.4Z"/><path d="M24.7 0.2L26.3 1.8L24.7 3.4L23.1 1.8Z"/><path d="M28.7 2.6L31.3 0V14.4H33.9V17H31.3L28.7 14.4Z"/><path d="M36.6 2.6L39.2 0V14.4H41.8V17H39.2L36.6 14.4Z"/><path d="M27.5 5H41.8V7.6H27.5Z"/><path d="M43.3 2.6L45.9 0V17H43.3Z"/><path fill-rule="evenodd" d="M47.4 7.6L50 5H53.4L56 7.6V12H50V14.4H56V17H50L47.4 14.4Z M50 7.6H53.4V9.6H50Z"/></g></svg>
-      <p>Apps on Whittle. The models run on your Mac, with the network off.</p>
+      <p>Whittle Assistant. The models run on your Mac, with the network off.</p>
       <a href="https://filipecabaco.github.io/whittle/">Whittle</a>
-      <a href="https://github.com/filipecabaco/whittle-apps">GitHub</a>
+      <a href="https://github.com/filipecabaco/whittle-assistant">GitHub</a>
     </div>
   </footer>
   <script src="app.js?v=<%= @v %>"></script>

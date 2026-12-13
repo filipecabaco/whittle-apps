@@ -1,28 +1,57 @@
-const { Action, ActionPanel, Color, Icon, LaunchType, Widget, launchCommand, showToast, Toast } = require("@raycast/api");
-const { createElement: h, useEffect, useState } = require("react");
-const { same, whittle } = require("./shared.js");
+const { Action, ActionPanel, Icon, LaunchType, Widget, launchCommand } = require("@raycast/api");
+const { createElement: h, useEffect, useRef, useState } = require("react");
+const { look } = require("./control.js");
+const { assign, assistant, same, slots } = require("./shared.js");
 
-const warn = (item) => (item.low ? Color.Orange : undefined);
+const LOOK = 5_000;
+const LINES = 12;
 
-// One of Whittle's four widgets. Whittle says what's on it; this only lays it out.
+const oneLine = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
+
+// One of the four Raycast widgets, Assistant 1 to 4. It shows the answer of the assistant's widget put in it.
+// Only a board runs here, as it asks the same thing each time. Nothing here agrees to a change.
 function Card({ slot }) {
-  const [card, setCard] = useState();
-  const [error, setError] = useState();
+  const [name, setName] = useState(() => slots()[slot]);
+  const [shown, setShown] = useState();
+  const last = useRef({});
 
-  const refresh = () =>
-    whittle(["widget", "draw", String(slot)]).then(
-      // Only a card that changed is drawn again, so a widget that ticks doesn't redraw for nothing.
-      (next) => (setCard((now) => same(now, next)), setError(undefined)),
-      (problem) => setError(problem.message),
-    );
+  async function read(force) {
+    const want = slots()[slot];
+    setName(want);
+    if (!want) return setShown(undefined);
+
+    const seen = last.current;
+    if (!force && want === seen.name && Date.now() < seen.due) return;
+
+    // What the widget is, once for each one put here.
+    if (want !== seen.name || !seen.widget) {
+      const widgets = await assistant.widgets().catch(() => null);
+      seen.widget = widgets?.find((w) => w.name === want) ?? (widgets ? null : undefined);
+      seen.name = want;
+    }
+
+    const widget = seen.widget;
+    let next;
+    if (widget === null) next = { gone: true };
+    else if (widget && widget.block !== "board") next = { typed: widget };
+    else
+      next = await assistant.run(want).then(
+        (result) => ({ result }),
+        (error) => ({ error: error.message }),
+      );
+
+    seen.due = Date.now() + Math.max(10, widget?.every ?? 30) * 1000;
+    // Only an answer that changed is drawn again, so a widget that ticks doesn't redraw for nothing.
+    setShown((now) => same(now, next));
+  }
 
   useEffect(() => {
     let timer;
     let stopped = false;
-    // Waits for each reading to finish, so a slow one can't pile up.
+    // Waits for each answer, so a slow one can't pile up.
     const tick = async () => {
-      await refresh();
-      if (!stopped) timer = setTimeout(tick, 10_000);
+      await read(false);
+      if (!stopped) timer = setTimeout(tick, LOOK);
     };
     tick();
     return () => {
@@ -31,87 +60,66 @@ function Card({ slot }) {
     };
   }, []);
 
-  async function change(args) {
-    try {
-      await whittle(args, { json: false });
-      await refresh();
-    } catch (problem) {
-      await showToast({ style: Toast.Style.Failure, title: "Couldn't do that", message: problem.message });
-    }
-  }
-
-  const make = h(Action, {
-    title: "Make a Widget",
-    icon: Icon.Wand,
-    onAction: () => launchCommand({ name: "make-widget", type: LaunchType.UserInitiated, context: { slot: String(slot) } }),
-  });
-  const timer = card?.template === "timer";
+  const launch = (command) => launchCommand({ name: command, type: LaunchType.UserInitiated, context: { slot: String(slot) } });
   const actions = h(
     ActionPanel,
     null,
-    timer ? h(Action, { title: "Start Again", icon: Icon.Play, onAction: () => change(["widget", card.request, "--slot", String(slot)]) }) : null,
-    make,
-    card && card.template !== "empty"
-      ? h(Action, { title: "Empty This Widget", icon: Icon.Trash, onAction: () => change(["widget", "clear", String(slot)]) })
+    name ? h(Action, { title: "Show in Assistant", icon: Icon.AppWindow, onAction: () => assistant.open().catch(() => {}) }) : null,
+    name ? h(Action, { title: "Open on Its Own Page", icon: Icon.Globe, onAction: () => assistant.openWidget(name).catch(() => {}) }) : null,
+    name ? h(Action, { title: "Run Again", icon: Icon.ArrowClockwise, onAction: () => read(true) }) : null,
+    h(Action, { title: "Choose a Widget", icon: Icon.AppWindowGrid2x2, onAction: () => launch("apps") }),
+    h(Action, { title: "Make a Widget", icon: Icon.Wand, onAction: () => launch("make-widget") }),
+    name
+      ? h(Action, {
+          title: "Empty This Raycast Widget",
+          icon: Icon.Trash,
+          onAction: () => {
+            assign(String(slot), null);
+            read(true);
+          },
+        })
       : null,
   );
 
-  const isLoading = !card && !error;
-  const empty = h(
-    Widget.EmptyState,
-    error
-      ? { title: "Couldn't read this", subtitle: error }
-      : card?.template === "empty" || !card
-        ? { title: `Whittle ${slot} is empty`, subtitle: "Fill it with Make a Widget" }
-        : { title: "Nothing to show", subtitle: card.request },
-  );
-  const shared = { isLoading, actions };
-  const items = error ? [] : (card?.items ?? []);
+  const isLoading = Boolean(name) && !shown;
+  const result = shown?.result;
+  const state = (title, subtitle) => h(Widget.EmptyState, { title, subtitle });
 
-  switch (error ? "error" : card?.template) {
-    case "gauges":
-      return h(
-        Widget.Gauges,
-        { ...shared, variant: "dial" },
-        empty,
-        items.map((item) =>
-          // A dial has room for about five characters.
-          h(Widget.Gauges.Item, {
-            key: item.title,
-            title: item.title,
-            fraction: item.fraction,
-            value: item.value.length <= 5 ? item.value : undefined,
-            subtitle: item.value,
-            color: warn(item),
-          }),
-        ),
-      );
-    case "stats":
-      return h(
-        Widget.Stats,
-        shared,
-        empty,
-        items.map((item) => h(Widget.Stats.Item, { key: item.title, title: item.title, value: item.value, fraction: item.fraction, color: warn(item) })),
-      );
-    case "timer":
-      return h(Widget.Timer, { ...shared, title: card.request, endsAt: card.endsAt, duration: card.duration, color: Color.Orange }, empty);
-    case "status":
-      return h(Widget.Status, { ...shared, title: card.title, subtitle: card.subtitle ?? undefined });
-    default:
-      return h(
-        Widget.List,
-        { ...shared, layout: "rows" },
-        empty,
-        items.map((item, i) => {
-          const color = warn(item);
-          return h(Widget.List.Item, {
-            key: `${i}`,
-            title: item.title,
-            accessories: item.value ? [{ text: color ? { value: item.value, color } : item.value }] : [],
-          });
-        }),
-      );
-  }
+  if (!name) return h(Widget.List, { actions, layout: "rows" }, state(`Assistant ${slot} is empty`, "Fill it with Make a Widget, or Widgets → Put in Raycast Widget"));
+  if (shown?.gone) return h(Widget.List, { actions, layout: "rows" }, state(`${name} isn't a widget any more`, "Choose another with Widgets"));
+  if (shown?.typed) return h(Widget.Status, { actions, title: shown.typed.title, subtitle: "Takes what you type. Open it in the assistant." });
+  if (shown?.error || result?.status === "error")
+    return h(Widget.List, { actions, layout: "rows" }, state("Couldn't read this", shown.error ?? result.why));
+  if (result?.status === "ask") return h(Widget.Status, { actions, title: "It would change something", subtitle: "Open it in the assistant to see what." });
+  if (result?.status === "choose") return h(Widget.Status, { actions, title: "It asks which one", subtitle: "Open it in the assistant to choose." });
+
+  // Rows, such as containers or pull requests: the tag says how each is.
+  const rows = result?.view?.rows;
+  if (rows)
+    return h(
+      Widget.List,
+      { isLoading, actions, layout: "rows" },
+      state("Nothing to show", name),
+      rows.slice(0, LINES).map((row, i) => {
+        const { color } = look(row.tag);
+        return h(Widget.List.Item, {
+          key: `${i}`,
+          title: oneLine(row.title),
+          subtitle: row.subtitle ? oneLine(row.subtitle) : undefined,
+          accessories: row.tag ? [{ text: color ? { value: row.tag, color } : row.tag }] : [],
+        });
+      }),
+    );
+
+  // Words: an answer, or what a command printed, a line each.
+  const text = String(result?.answer ?? result?.output ?? "");
+  const lines = text.split("\n").map(oneLine).filter(Boolean).slice(0, LINES);
+  return h(
+    Widget.List,
+    { isLoading, actions, layout: "rows" },
+    state("Nothing to show", name),
+    lines.map((line, i) => h(Widget.List.Item, { key: `${i}`, title: line })),
+  );
 }
 
 exports.Card = Card;

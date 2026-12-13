@@ -1,6 +1,6 @@
-defmodule WhittleApps.Apps do
+defmodule WhittleAssistant.Widgets do
   @moduledoc """
-  Micro apps: each is a small JSON file that says which Whittle model it asks,
+  Widgets: each is a small JSON file that says which Whittle model it asks,
   and which of three tested building blocks shows it.
 
   - `board`: runs the request it was made from, and again every so often, such
@@ -13,10 +13,10 @@ defmodule WhittleApps.Apps do
   Making one writes no code. Whittle decides which model takes the request
   (`whittle run --why --json`), and the model's kind decides the block. A board
   asks its model once while it's made, and its page is designed from the answer
-  (`WhittleApps.Design`); `plain: true` keeps the block's own look.
+  (`WhittleAssistant.Design`); `plain: true` keeps the block's own look.
   """
 
-  alias WhittleApps.{Design, Kit, Large, Route, Whittle}
+  alias WhittleAssistant.{Design, Kit, Large, Route, Whittle}
 
   @blocks ~w(board ask paste)
   @name ~r/^[a-z0-9][a-z0-9-]{0,39}$/
@@ -25,8 +25,8 @@ defmodule WhittleApps.Apps do
 
   def blocks, do: @blocks
 
-  @doc "Where apps are kept: `micro` in whittle-apps' folder, or `WHITTLE_MICRO_HOME`."
-  def home, do: System.get_env("WHITTLE_MICRO_HOME") || Path.join(WhittleApps.home(), "micro")
+  @doc "Where widgets are kept: `widgets` in the assistant's folder, or `WHITTLE_WIDGETS_HOME`."
+  def home, do: System.get_env("WHITTLE_WIDGETS_HOME") || Path.join(WhittleAssistant.home(), "widgets")
 
   @doc """
   Makes an app from a request. Options: `:name`, `:as` (a block), `:every`
@@ -38,7 +38,7 @@ defmodule WhittleApps.Apps do
     request = request |> to_string() |> String.trim()
 
     with :ok <- given(request),
-         {:ok, name} <- name(opts[:name] || slug(request)),
+         {:ok, name} <- name(opts[:name] || unused(slug(request), opts[:unique])),
          :ok <- free(name),
          :ok <- if(opts[:view], do: Kit.check(opts[:view]), else: :ok),
          {:ok, model, asks, note} <- picked(request, opts[:model]),
@@ -109,12 +109,13 @@ defmodule WhittleApps.Apps do
     with {:ok, name} <- name(name),
          {:ok, app} <- read(path(name)),
          do: {:ok, app},
-         else: (_ -> {:error, "There's no app called #{name}. See them all: whittle-apps micro list"})
+         else: (_ -> {:error, "There's no widget called #{name}. See them all: whittle-assistant widget list"})
   end
 
   def remove(name) do
     with {:ok, app} <- get(name) do
       File.rm!(path(app["name"]))
+      WhittleAssistant.Panel.forget(app["name"])
       {:ok, app}
     end
   end
@@ -204,8 +205,8 @@ defmodule WhittleApps.Apps do
     end
   end
 
-  defp given(""), do: {:error, ~s(Say what the app is for, such as: whittle-apps micro make "which docker containers are running")}
-  defp given(text) when byte_size(text) > @input, do: {:error, "That's too long for an app. Keep it under #{@input} characters."}
+  defp given(""), do: {:error, ~s(Say what the widget is for, such as: whittle-assistant widget make "which docker containers are running")}
+  defp given(text) when byte_size(text) > @input, do: {:error, "That's too long for a widget. Keep it under #{@input} characters."}
   defp given(_), do: :ok
 
   defp name(name) do
@@ -214,17 +215,23 @@ defmodule WhittleApps.Apps do
       else: {:error, "A name is lowercase letters, numbers and dashes, such as docker-board."}
   end
 
+  # With unique: true, a name that's taken gets a number: containers-2, containers-3.
+  defp unused(slug, true),
+    do: Enum.find([slug | for(n <- 2..99, do: "#{String.slice(slug, 0, 36)}-#{n}")], &(not File.exists?(path(&1)))) || slug
+
+  defp unused(slug, _), do: slug
+
   defp free(name) do
     if File.exists?(path(name)),
       do:
         {:error,
-         "There's already an app called #{name}. Give this one another with --name, or remove that one: whittle-apps micro remove #{name}"},
+         "There's already a widget called #{name}. Give this one another with --name, or remove that one: whittle-assistant widget remove #{name}"},
       else: :ok
   end
 
   # What Whittle would do with it, as it would decide for any request: the model,
   # and what to send it. When Whittle's sorting finds no small model, the large
-  # model finds one (WhittleApps.Route), or the app is built on the large model.
+  # model finds one (WhittleAssistant.Route), or the app is built on the large model.
   defp picked(request, model) when is_binary(model), do: {:ok, model, request, nil}
 
   defp picked(request, nil) do

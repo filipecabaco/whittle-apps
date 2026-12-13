@@ -1,4 +1,4 @@
-/* whittle-apps, a sibling of Whittle's site: the same tokens, from Whittle's DESIGN.md.
+/* Whittle Assistant, a sibling of Whittle's site: the same tokens, from Whittle's DESIGN.md.
    Whittle. Fresh-cut basswood, carpenter's-pencil graphite, one chalk-line blue.
    The tokens are written down in DESIGN.md. */
 
@@ -17,13 +17,13 @@
 }
 
 :root {
-  --cut: #F5EEDF;      /* fresh-cut face: the reading ground */
-  --wood: #E8D7B0;     /* planed face: bands where the world commits */
-  --raised: #FBF8F1;   /* a panel on wood */
-  --sunk: #EFE5CF;     /* an answer or command, set into a panel */
-  --grain: #D3BF94;    /* hairlines */
+  --cut: #F7F6F3;      /* fresh-cut face: the reading ground */
+  --wood: #ECE9E3;     /* planed face: bands where the world commits */
+  --raised: #FFFFFF;   /* a panel on wood */
+  --sunk: #EFEDE8;     /* an answer or command, set into a panel */
+  --grain: #DEDAD1;    /* hairlines */
   --ink: #1E1B16;      /* carpenter's pencil */
-  --ink-2: #5A5040;
+  --ink-2: #5F5B53;
   --chalk: #1F45E0;    /* the chalk line: the route, links, the one main action */
   --on-chalk: #FFFFFF;
 
@@ -117,6 +117,8 @@ h1, h2, h3 { margin: 0; text-wrap: balance; }
 .split > *, .hero > * { min-width: 0; }
 .head { max-width: 40rem; margin-bottom: clamp(32px, 4vw, 52px); }
 .split .head { margin-bottom: 0; }
+/* A command beside a section's words wraps, rather than hide its end. */
+.head pre.code { margin-top: 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
 h2 {
   font-size: var(--t-h2); font-stretch: 72%; font-weight: 780;
   line-height: 0.98; letter-spacing: -0.02em; margin-bottom: 18px; word-spacing: 0.1em;

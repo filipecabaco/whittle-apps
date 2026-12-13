@@ -1,4 +1,4 @@
-defmodule WhittleApps.Route do
+defmodule WhittleAssistant.Route do
   @moduledoc """
   Finds the model for an app when Whittle's own sorting doesn't, by asking the
   large model. Whittle sorts a request by comparing it with short ones each
@@ -13,7 +13,7 @@ defmodule WhittleApps.Route do
   once. When no small model can do it, the app is built on the large model.
   """
 
-  alias WhittleApps.{Large, Whittle}
+  alias WhittleAssistant.{Large, Whittle}
 
   @tries 2
 

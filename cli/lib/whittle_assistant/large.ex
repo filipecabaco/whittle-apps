@@ -1,4 +1,4 @@
-defmodule WhittleApps.Large do
+defmodule WhittleAssistant.Large do
   @moduledoc """
   Whittle's large model, through `whittle acp`, one of Whittle's public
   interfaces. Each call starts `whittle acp`, opens a session in a folder of its
@@ -10,10 +10,10 @@ defmodule WhittleApps.Large do
   Whittle starts the large model's engine when it's wanted and stops it after an
   hour unused. The first answer can take a while.
 
-  Tests swap it for a fake with `config :whittle_apps, :large`.
+  Tests swap it for a fake with `config :whittle_assistant, :large`.
   """
 
-  alias WhittleApps.Whittle
+  alias WhittleAssistant.Whittle
 
   @timeout 300_000
 
@@ -30,7 +30,7 @@ defmodule WhittleApps.Large do
   def models, do: impl().(:models, nil)
 
   # Tests swap these for a fake: a function of (:ask, {prompt, opts}) and (:models, nil).
-  defp impl, do: Application.get_env(:whittle_apps, :large, &real/2)
+  defp impl, do: Application.get_env(:whittle_assistant, :large, &real/2)
 
   defp real(:ask, {prompt, opts}), do: acp(prompt, opts)
 
@@ -52,12 +52,21 @@ defmodule WhittleApps.Large do
   # One session: initialize, open it, maybe send the prompt, then close.
   defp session(prompt, _opts) do
     with bin when is_binary(bin) <- Whittle.program() || {:error, "Whittle isn't installed."} do
-      folder = Path.join(WhittleApps.home(), "large")
+      folder = Path.join(WhittleAssistant.home(), "large")
       File.mkdir_p!(folder)
       Process.delete({__MODULE__, :buffer})
       Process.delete({__MODULE__, :partial})
 
-      port = Port.open({:spawn_executable, bin}, [:binary, :exit_status, :use_stdio, args: ["acp"], cd: folder])
+      port =
+        Port.open({:spawn_executable, bin}, [
+          :binary,
+          :exit_status,
+          :use_stdio,
+          args: ["acp"],
+          cd: folder,
+          env: [{~c"PWD", String.to_charlist(folder)}]
+        ])
+
       deadline = System.monotonic_time(:millisecond) + @timeout
       state = %{models: [], text: ""}
 
