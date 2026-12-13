@@ -155,6 +155,9 @@ if [ "$with_app" = yes ]; then
   rm -rf "$apps/$app_name"
   mv "$tmp/app/$app_name" "$apps/$app_name"
   echo "Installed $apps/$app_name"
+  # whittle-assistant can't look in Applications from its sandbox, so this says where the app went, for status.
+  mkdir -p "$home"
+  printf '%s\n' "$apps/$app_name" >"$home/app"
 fi
 
 mkdir -p "$home"
