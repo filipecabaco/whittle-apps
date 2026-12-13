@@ -17,7 +17,7 @@
 #
 # Coming from whittle-apps, it moves what's in ~/.local/share/whittle-apps to
 # ~/.local/share/whittle-assistant without overwriting anything, renames its micro folder to widgets, and
-# turns an old whittle-apps or whittle-micro into a shim for whittle-assistant.
+# removes the old whittle-apps and whittle-micro commands.
 #
 # WHITTLE_ASSISTANT_APPS=DIR puts the app somewhere other than ~/Applications,
 # and WHITTLE_ASSISTANT_APP=no leaves the app out.
@@ -140,28 +140,13 @@ fi
 mv "$tmp/whittle-assistant-aarch64-darwin" "$bin/whittle-assistant"
 echo "Installed $bin/whittle-assistant ($("$bin/whittle-assistant" version))"
 
-# The old names. If they're here, they now pass what they're given on, so
-# scripts that use them keep working.
-if [ -e "$bin/whittle-apps" ]; then
-  rm -f "$bin/whittle-apps"
-  cat >"$bin/whittle-apps" <<SHIM
-#!/bin/sh
-# whittle-apps is now whittle-assistant. Installed by Whittle Assistant's installer.
-exec "$bin/whittle-assistant" "\$@"
-SHIM
-  chmod 755 "$bin/whittle-apps"
-  echo "whittle-apps is now whittle-assistant; the old name still works."
-fi
-if [ -e "$bin/whittle-micro" ]; then
-  rm -f "$bin/whittle-micro"
-  cat >"$bin/whittle-micro" <<SHIM
-#!/bin/sh
-# whittle-micro is now whittle-assistant widget. Installed by Whittle Assistant's installer.
-exec "$bin/whittle-assistant" widget "\$@"
-SHIM
-  chmod 755 "$bin/whittle-micro"
-  echo "whittle-micro is now whittle-assistant widget; the old name still works."
-fi
+# The old commands, whittle-apps and whittle-micro, are removed: whittle-assistant replaces both.
+for old_cmd in whittle-apps whittle-micro; do
+  if [ -e "$bin/$old_cmd" ]; then
+    rm -f "$bin/$old_cmd"
+    echo "Removed $bin/$old_cmd: it's whittle-assistant now."
+  fi
+done
 
 # Replaced whole, so a file a newer release dropped doesn't linger. A copy
 # that's open keeps running until it's quit; the next start is the new one.

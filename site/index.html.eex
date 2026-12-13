@@ -273,7 +273,7 @@ whittle-assistant widget list</pre>
       <div class="wrap">
         <div class="head">
           <h2>Install it</h2>
-          <p>One command installs the <code>whittle-assistant</code> command and the Raycast extension. It checks that Whittle answers, downloads both, checks their SHA-256, and has Raycast import the extension. Coming from <code>whittle-apps</code>, it moves your widgets over, and the old <code>whittle-apps</code> and <code>whittle-micro</code> commands keep working.</p>
+          <p>One command installs the Mac app, the <code>whittle-assistant</code> command and, with Raycast, its extension. It checks that Whittle answers, downloads each, checks its SHA-256, and has Raycast import the extension. Coming from <code>whittle-apps</code>, it moves your widgets over and removes the old command.</p>
         </div>
         <ol class="steps">
           <li>

@@ -22,7 +22,7 @@ whittle-assistant open
 
 ### Coming from whittle-apps
 
-The assistant was called `whittle-apps`, and its widgets were micro apps, made with `whittle-micro` before that. The installer moves what's in `~/.local/share/whittle-apps` to `~/.local/share/whittle-assistant`, leaving anything the new folder already has a copy of where it is (and saying so), and renames its `micro` folder to `widgets`. It turns an old `whittle-apps` into a shim for `whittle-assistant`, and an old `whittle-micro` into a shim for `whittle-assistant widget`, so scripts that use them keep working. `whittle-assistant micro` still works too, as another name for `widget`.
+The assistant was called `whittle-apps`, and its widgets were micro apps, made with `whittle-micro` before that. The installer moves what's in `~/.local/share/whittle-apps` to `~/.local/share/whittle-assistant`, leaving anything the new folder already has a copy of where it is (and saying so), and renames its `micro` folder to `widgets`. It removes the old `whittle-apps` and `whittle-micro` commands; `whittle-assistant` replaces both.
 
 ## One command
 
