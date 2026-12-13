@@ -60,7 +60,7 @@
         </div>
         <p class="fine">macOS on Apple silicon. The installer offers to install Whittle if it isn't there. The assistant adds no network access of its own.</p>
       </div>
-      <pre class="code"><button class="copy" type="button" data-copy="curl -fsSL https://filipecabaco.github.io/whittle-assistant/install.sh | sh">Copy</button><span class="dim"># the whittle-assistant command and the Raycast extension</span>
+      <pre class="code"><button class="copy" type="button" data-copy="curl -fsSL https://filipecabaco.github.io/whittle-assistant/install.sh | sh">Copy</button><span class="dim"># the Mac app, the whittle-assistant command and the Raycast extension</span>
 curl -fsSL https://filipecabaco.github.io/whittle-assistant/install.sh | sh
 
 <span class="dim"># the panels and the chat, at 127.0.0.1:4749</span>

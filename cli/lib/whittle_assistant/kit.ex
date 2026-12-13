@@ -1,9 +1,9 @@
 defmodule WhittleAssistant.Kit do
   @moduledoc """
-  The components micro apps are built from, in the manner of shadcn/ui: cards,
+  The components widgets are built from, in the manner of shadcn/ui: cards,
   stats, tables, badges, tabs, inputs and the rest, drawn by `priv/kit/kit.js`.
 
-  An app's look is a tree of them, as data:
+  A widget's look is a tree of them, as data:
 
       %{"type" => "card", "props" => %{"title" => "Containers"}, "children" => [
         %{"type" => "stat", "props" => %{"label" => "Running", "value" => "{{result.view.rows.length}}"}},

@@ -1,6 +1,6 @@
 defmodule WhittleAssistant.Whittle do
   @moduledoc """
-  Runs the `whittle` command, the only thing a micro app talks to. It uses only
+  Runs the `whittle` command, the only thing a widget talks to. It uses only
   the commands Whittle's README calls stable for apps, with `--json`.
 
   Tests swap the program for a fake with `config :whittle_assistant, :exec`.
@@ -36,7 +36,7 @@ defmodule WhittleAssistant.Whittle do
 
       _ ->
         {:error,
-         "This version of Whittle is too old for micro apps. Update it: curl -fsSL https://filipecabaco.github.io/whittle/install.sh | sh"}
+         "This version of Whittle is too old for the assistant. Update it: curl -fsSL https://filipecabaco.github.io/whittle/install.sh | sh"}
     end
   end
 

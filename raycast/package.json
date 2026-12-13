@@ -93,7 +93,7 @@
     {
       "name": "missed",
       "title": "Missed Requests",
-      "description": "What no micro model was right for. Teach one, or start a new one.",
+      "description": "What no model was right for. Teach one, or start a new one.",
       "mode": "view"
     },
     {

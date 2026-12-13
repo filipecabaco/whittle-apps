@@ -55,3 +55,5 @@ magick square.png -alpha set \( -size 824x824 xc:black -fill white -draw "roundr
 magick -size 1024x1024 xc:none rounded.png -gravity center -compose over -composite app-icon.png
 mix ex_tauri.icon app-icon.png
 ```
+
+The same steps on `app-icon-dark.svg` give `icon-dark.png`. Tauri has no dark app icon, so it is kept beside the others for when macOS can use it. Raycast picks `raycast/assets/whittle@dark.png` in its dark theme.
