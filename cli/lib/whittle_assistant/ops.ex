@@ -100,12 +100,23 @@ defmodule WhittleAssistant.Ops do
 
       moved =
         cond do
-          first == nil -> ""
-          p["widgets"] == [] -> ""
-          true -> " Its #{count(length(p["widgets"]), "widget")} #{if length(p["widgets"]) == 1, do: "moves", else: "move"} to #{first["name"]}."
+          first == nil ->
+            ""
+
+          p["widgets"] == [] ->
+            ""
+
+          true ->
+            " Its #{count(length(p["widgets"]), "widget")} #{if length(p["widgets"]) == 1, do: "moves", else: "move"} to #{first["name"]}."
         end
 
-      {:ok, %{"kind" => "confirm", "text" => "Remove the panel #{p["name"]}?#{moved}", "yes" => "Remove #{p["name"]}", "action" => Map.put(action, "panel", p["id"])}}
+      {:ok,
+       %{
+         "kind" => "confirm",
+         "text" => "Remove the panel #{p["name"]}?#{moved}",
+         "yes" => "Remove #{p["name"]}",
+         "action" => Map.put(action, "panel", p["id"])
+       }}
     end
   end
 
@@ -131,8 +142,12 @@ defmodule WhittleAssistant.Ops do
       text =
         Enum.map_join(panels, "\n\n", fn p ->
           case Panel.layout(p["id"], hidden: true) do
-            [] -> "#{p["name"]}: nothing yet."
-            ws -> "#{p["name"]}:\n" <> Enum.map_join(ws, "\n", &"#{&1["title"]} (#{&1["name"]}, #{if &1["hidden"], do: "hidden", else: &1["size"]})")
+            [] ->
+              "#{p["name"]}: nothing yet."
+
+            ws ->
+              "#{p["name"]}:\n" <>
+                Enum.map_join(ws, "\n", &"#{&1["title"]} (#{&1["name"]}, #{if &1["hidden"], do: "hidden", else: &1["size"]})")
           end
         end)
 
@@ -196,7 +211,11 @@ defmodule WhittleAssistant.Ops do
     with {:ok, w} <- widget_named(action["widget"], panel),
          {:ok, p} <- home_of(w["name"], panel),
          {:ok, _} <- Panel.hide(p["id"], w["name"], verb == "hide") do
-      text = if verb == "hide", do: "#{w["title"]} is hidden on #{p["name"]}. Say show #{w["name"]} to put it back.", else: "#{w["title"]} is back on #{p["name"]}."
+      text =
+        if verb == "hide",
+          do: "#{w["title"]} is hidden on #{p["name"]}. Say show #{w["name"]} to put it back.",
+          else: "#{w["title"]} is back on #{p["name"]}."
+
       {:ok, done(text, p["id"], if(verb == "show", do: w["name"]))}
     end
   end
@@ -241,7 +260,14 @@ defmodule WhittleAssistant.Ops do
 
   def widget_named(said, panel) when is_binary(said) do
     widgets = Widgets.list()
-    here = case Panel.get(panel), do: ({:ok, p} -> p["widgets"]; _ -> [])
+
+    here =
+      case Panel.get(panel),
+        do: (
+          {:ok, p} -> p["widgets"]
+          _ -> []
+        )
+
     key = norm(said)
     s = slug(said)
 

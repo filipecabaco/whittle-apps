@@ -87,6 +87,7 @@ defmodule WhittleAssistant.Page do
 
   defp panel_link(p, here) do
     count = if p["count"] > 0, do: ~s(<span class="a-count">#{p["count"]}</span>), else: ""
+
     ~s(<li><a class="a-nav" href="/p/#{URI.encode(p["id"])}" data-view="panel" data-panel="#{h(p["id"])}"#{current(here)}><span class="a-dot" aria-hidden="true"></span><span class="a-name">#{h(p["name"])}</span>#{count}</a></li>)
   end
 

@@ -423,7 +423,6 @@ defmodule WhittleAssistantTest do
   end
 
   describe "api" do
-
     setup do
       {:ok, key: Server.prepare(4749)}
     end

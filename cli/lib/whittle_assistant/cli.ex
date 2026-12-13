@@ -152,8 +152,12 @@ defmodule WhittleAssistant.CLI do
   defp run(["panel", help]) when help in ["help", "--help", "-h"], do: {:ok, @panel}
   defp run(["panel", "--json"]), do: {:ok, JSON.encode!(Panel.list())}
   defp run(["panel", "list" | json]) when json in [[], ["--json"]], do: if(json == [], do: {:ok, panels()}, else: run(["panel", "--json"]))
-  defp run(["panel", "add", name]), do: with({:ok, p} <- Panel.add(name), do: {:ok, "Made #{p["name"]}: http://127.0.0.1:4749/p/#{p["id"]}"})
-  defp run(["panel", "rename", id, name]), do: with({:ok, p} <- Panel.put(id, %{"name" => name}), do: {:ok, "#{p["id"]} is called #{p["name"]} now."})
+
+  defp run(["panel", "add", name]),
+    do: with({:ok, p} <- Panel.add(name), do: {:ok, "Made #{p["name"]}: http://127.0.0.1:4749/p/#{p["id"]}"})
+
+  defp run(["panel", "rename", id, name]),
+    do: with({:ok, p} <- Panel.put(id, %{"name" => name}), do: {:ok, "#{p["id"]} is called #{p["name"]} now."})
 
   defp run(["panel", "remove", id]) do
     with {:ok, p} <- Panel.remove(id) do
@@ -252,7 +256,9 @@ defmodule WhittleAssistant.CLI do
     case OptionParser.parse(rest, strict: [json: :boolean, panel: :string]) do
       {opts, [], []} ->
         with {:ok, ps} <- if(opts[:panel], do: with({:ok, p} <- Panel.get(opts[:panel]), do: {:ok, [p]}), else: {:ok, Panel.all()}) do
-          widgets = for p <- ps, w <- Panel.layout(p["id"], hidden: true), do: Map.merge(w, %{"panel" => p["id"], "panel_name" => p["name"]})
+          widgets =
+            for p <- ps, w <- Panel.layout(p["id"], hidden: true), do: Map.merge(w, %{"panel" => p["id"], "panel_name" => p["name"]})
+
           if opts[:json], do: {:ok, JSON.encode!(widgets)}, else: {:ok, listed(widgets)}
         end
 
@@ -296,7 +302,6 @@ defmodule WhittleAssistant.CLI do
   defp micro(["check", file]),
     do: with({:ok, view} <- tree(file), :ok <- WhittleAssistant.Kit.check(view), do: {:ok, "It's a view the kit can draw."})
 
-
   # Once, as the panel would: what Raycast's widgets show. Nothing that changes anything runs without --yes.
   defp micro(["run", name | rest]) do
     case OptionParser.parse(rest, strict: [json: :boolean, input: :string]) do
@@ -335,7 +340,15 @@ defmodule WhittleAssistant.CLI do
     with {:ok, panel, []} <- on_panel(rest),
          {:ok, w} <- Widgets.get(name),
          {:ok, p} <- panel_of(w["name"], panel),
-         at = if(at in ["first", "last"], do: at, else: (case Integer.parse(at) do {n, ""} -> n; _ -> at end)),
+         at =
+           if(at in ["first", "last"],
+             do: at,
+             else:
+               case Integer.parse(at) do
+                 {n, ""} -> n
+                 _ -> at
+               end
+           ),
          {:ok, _} <- Panel.position(p["id"], w["name"], at) do
       {:ok, "#{w["name"]} is #{if is_integer(at), do: "number #{at}", else: at} on #{p["name"]}."}
     else

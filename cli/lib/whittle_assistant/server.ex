@@ -205,8 +205,7 @@ defmodule WhittleAssistant.Server do
   get "/api/panel" do
     keyed(conn, fn ->
       widgets =
-        for p <- Panel.list(), w <- Panel.layout(p["id"], hidden: true),
-            do: Map.merge(w, %{"panel" => p["id"], "panel_name" => p["name"]})
+        for p <- Panel.list(), w <- Panel.layout(p["id"], hidden: true), do: Map.merge(w, %{"panel" => p["id"], "panel_name" => p["name"]})
 
       {:ok, %{"widgets" => widgets, "panels" => Panel.list(), "sizes" => Panel.sizes()}}
     end)

@@ -94,7 +94,13 @@ defmodule WhittleAssistant.Chat do
          {:ok, tree} <- tree_in(text),
          :ok <- Kit.check(tree),
          {:ok, widget} <- Widgets.put_view(widget["name"], tree) do
-      {:ok, %{"kind" => "edited", "widget" => widget, "panel" => Panel.of(widget["name"]), "text" => "#{widget["name"]} looks new. It's changed wherever it shows."}}
+      {:ok,
+       %{
+         "kind" => "edited",
+         "widget" => widget,
+         "panel" => Panel.of(widget["name"]),
+         "text" => "#{widget["name"]} looks new. It's changed wherever it shows."
+       }}
     else
       {:error, why} -> {:error, "#{name} didn't change. #{why}"}
     end

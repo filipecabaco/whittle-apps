@@ -187,7 +187,12 @@ defmodule WhittleAssistant.Panel do
   end
 
   defp drop(panel, name),
-    do: %{panel | "widgets" => List.delete(panel["widgets"], name), "hidden" => List.delete(panel["hidden"], name), "sizes" => Map.delete(panel["sizes"], name)}
+    do: %{
+      panel
+      | "widgets" => List.delete(panel["widgets"], name),
+        "hidden" => List.delete(panel["hidden"], name),
+        "sizes" => Map.delete(panel["sizes"], name)
+    }
 
   defp find(panels, nil), do: {:ok, hd(panels)}
 
@@ -220,7 +225,7 @@ defmodule WhittleAssistant.Panel do
       "id" => if(is_binary(p["id"]), do: slug(p["id"]), else: ""),
       "name" => if(is_binary(p["name"]) and String.trim(p["name"]) != "", do: String.trim(p["name"]), else: "Panel"),
       "widgets" => p["widgets"] |> strings() |> Enum.uniq(),
-      "sizes" => for({name, size} <- (if is_map(p["sizes"]), do: p["sizes"], else: %{}), size in @sizes, into: %{}, do: {name, size}),
+      "sizes" => for({name, size} <- if(is_map(p["sizes"]), do: p["sizes"], else: %{}), size in @sizes, into: %{}, do: {name, size}),
       "hidden" => strings(p["hidden"])
     }
   end
