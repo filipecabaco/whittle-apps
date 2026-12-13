@@ -88,6 +88,41 @@ defmodule WhittleAssistant.Widgets do
 
   defp designed(app, _), do: Map.put(app, "view", Kit.view(app["block"], app))
 
+  @doc """
+  How often a board runs again, in seconds: 5 at the least, a day at the most.
+  Its badge says the new time too.
+  """
+  def put_every(name, seconds) do
+    with {:ok, app} <- get(name),
+         :ok <- if(app["block"] == "board", do: :ok, else: {:error, "#{app["title"]} runs when someone asks it, not on its own."}),
+         {:ok, seconds} <- seconds(seconds) do
+      app = app |> Map.put("every", seconds) |> Map.update("view", nil, &badged(&1, Design.every(seconds)))
+      write!(path(app["name"]), JSON.encode!(app))
+      {:ok, app}
+    end
+  end
+
+  @most 86_400
+
+  defp seconds(s) when is_binary(s) do
+    case Integer.parse(String.trim(s)) do
+      {n, ""} -> seconds(n)
+      _ -> seconds(nil)
+    end
+  end
+
+  defp seconds(s) when is_integer(s) and s >= 5 and s <= @most, do: {:ok, s}
+  defp seconds(_), do: {:error, "How often is a number of seconds, from 5 to #{@most} (a day)."}
+
+  # The "every 30 s" badge in a view, wherever it is, says the new time.
+  defp badged(%{"type" => "badge", "props" => %{"text" => text} = props} = node, label) do
+    if Design.every?(text), do: %{node | "props" => %{props | "text" => label}}, else: node
+  end
+
+  defp badged(%{"children" => kids} = node, label) when is_list(kids), do: %{node | "children" => Enum.map(kids, &badged(&1, label))}
+  defp badged(nodes, label) when is_list(nodes), do: Enum.map(nodes, &badged(&1, label))
+  defp badged(node, _), do: node
+
   @doc "Gives an app a new look: a tree of the kit's components, checked first."
   def put_view(name, view) do
     with {:ok, app} <- get(name), :ok <- Kit.check(view) do

@@ -85,13 +85,13 @@ function Card({ slot }) {
   const result = shown?.result;
   const state = (title, subtitle) => h(Widget.EmptyState, { title, subtitle });
 
-  if (!name) return h(Widget.List, { actions, layout: "rows" }, state(`Assistant ${slot} is empty`, "Fill it with Make a Widget, or Widgets → Put in Raycast Widget"));
-  if (shown?.gone) return h(Widget.List, { actions, layout: "rows" }, state(`${name} isn't a widget any more`, "Choose another with Widgets"));
-  if (shown?.typed) return h(Widget.Status, { actions, title: shown.typed.title, subtitle: "Takes what you type. Open it in the assistant." });
+  if (!name) return h(Widget.List, { isLoading: false, actions, layout: "rows" }, state(`Assistant ${slot} is empty`, "Fill it with Make a Widget, or Widgets → Put in Raycast Widget"));
+  if (shown?.gone) return h(Widget.List, { isLoading: false, actions, layout: "rows" }, state(`${name} isn't a widget any more`, "Choose another with Widgets"));
+  if (shown?.typed) return h(Widget.Status, { isLoading: false, actions, title: shown.typed.title, subtitle: "Takes what you type. Open it in the assistant." });
   if (shown?.error || result?.status === "error")
-    return h(Widget.List, { actions, layout: "rows" }, state("Couldn't read this", shown.error ?? result.why));
-  if (result?.status === "ask") return h(Widget.Status, { actions, title: "It would change something", subtitle: "Open it in the assistant to see what." });
-  if (result?.status === "choose") return h(Widget.Status, { actions, title: "It asks which one", subtitle: "Open it in the assistant to choose." });
+    return h(Widget.List, { isLoading: false, actions, layout: "rows" }, state("Couldn't read this", shown.error ?? result.why));
+  if (result?.status === "ask") return h(Widget.Status, { isLoading: false, actions, title: "It would change something", subtitle: "Open it in the assistant to see what." });
+  if (result?.status === "choose") return h(Widget.Status, { isLoading: false, actions, title: "It asks which one", subtitle: "Open it in the assistant to choose." });
 
   // Rows, such as containers or pull requests: the tag says how each is.
   const rows = result?.view?.rows;

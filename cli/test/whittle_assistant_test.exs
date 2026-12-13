@@ -23,7 +23,9 @@ defmodule WhittleAssistantTest do
     "remove the emo widget" => ~s({"do": "remove", "widget": "emo"}),
     "delete the Work panel" => ~s({"do": "remove-panel", "panel": "Work"}),
     "move docker to the Work dashboard" => ~s({"do": "move", "widget": "docker", "panel": "Work"}),
-    "make the emoji widget wide" => ~s({"do": "size", "widget": "emoji", "size": "wide"})
+    "make the emoji widget wide" => ~s({"do": "size", "widget": "emoji", "size": "wide"}),
+    "make emo two rows tall" => ~s({"do": "size", "widget": "emo", "size": "two rows tall"}),
+    "refresh docker every minute" => ~s({"do": "every", "widget": "docker", "every": "minute"})
   }
 
   setup do
@@ -229,14 +231,30 @@ defmodule WhittleAssistantTest do
   describe "panel" do
     alias WhittleAssistant.Panel
 
-    test "every widget shows on the first panel, made anywhere, in the order kept, medium unless sized" do
+    test "every widget shows on the first panel, made anywhere, in the order kept, 3x1 unless sized" do
       {:ok, _} = made("an emoji for a word", name: "emo")
       {:ok, _} = made("which docker containers are running", name: "docker")
       assert [%{"id" => "main", "name" => "Main", "count" => 2}] = Panel.list()
       assert Enum.map(Panel.layout(), & &1["name"]) == ["docker", "emo"]
 
       assert {:ok, _} = Panel.put("main", %{"order" => ["emo", "docker"], "sizes" => %{"docker" => "wide"}})
-      assert [%{"name" => "emo", "size" => "medium"}, %{"name" => "docker", "size" => "wide"}] = Panel.layout()
+
+      assert [%{"name" => "emo", "size" => "3x1", "columns" => 3, "rows" => 1}, %{"name" => "docker", "size" => "6x1", "columns" => 6}] =
+               Panel.layout()
+    end
+
+    test "a size is columns by rows, or a name for one" do
+      {:ok, _} = made("an emoji for a word", name: "emo")
+
+      for {given, size} <- [{"4x2", "4x2"}, {"tall", "3x2"}, {"large", "6x2"}, {"1X3", "1x3"}, {%{"columns" => 2, "rows" => 1}, "2x1"}] do
+        assert {:ok, %{"sizes" => %{"emo" => ^size}}} = Panel.put("main", %{"sizes" => %{"emo" => given}})
+      end
+
+      assert [%{"size" => "2x1", "columns" => 2, "rows" => 1}] = Panel.layout()
+
+      for bad <- ["7x1", "0x1", "3x4", "3x", "x2", "huge", 3] do
+        assert {:error, _} = Panel.put("main", %{"sizes" => %{"emo" => bad}})
+      end
     end
 
     test "panels have names, their own widgets, and keep them when one goes" do
@@ -280,7 +298,7 @@ defmodule WhittleAssistantTest do
       File.write!(Panel.path(), JSON.encode!(%{"order" => ["emo"], "sizes" => %{"emo" => "wide"}, "hidden" => ["docker"]}))
 
       assert [%{"id" => "main", "name" => "Main", "count" => 1}] = Panel.list()
-      assert [%{"name" => "emo", "size" => "wide"}, %{"name" => "docker", "hidden" => true}] = Panel.layout(nil, hidden: true)
+      assert [%{"name" => "emo", "size" => "6x1"}, %{"name" => "docker", "hidden" => true}] = Panel.layout(nil, hidden: true)
     end
 
     test "only widgets on the panel, only sizes it knows, only panels that are there" do
@@ -374,8 +392,63 @@ defmodule WhittleAssistantTest do
       assert Enum.map(Panel.layout("work"), & &1["name"]) == ["docker"]
 
       assert {:ok, %{"text" => text}} = Chat.say("make the emoji widget wide")
-      assert text =~ "wide"
-      assert [%{"name" => "emo", "size" => "wide"}] = Panel.layout("main")
+      assert text =~ "6 columns wide and 1 row tall"
+      assert [%{"name" => "emo", "size" => "6x1"}] = Panel.layout("main")
+
+      # Only the rows change; the columns stay.
+      assert {:ok, %{"text" => text}} = Chat.say("make emo two rows tall")
+      assert text =~ "6 columns wide and 2 rows tall"
+      assert [%{"name" => "emo", "size" => "6x2"}] = Panel.layout("main")
+    end
+
+    test "words for a size and how often become numbers" do
+      for {words, c, r} <- [
+            {"wide", 6, nil},
+            {"3 by 2", 3, 2},
+            {"4x1", 4, 1},
+            {"two rows tall", nil, 2},
+            {"big", 6, 2},
+            {"small", 2, nil},
+            {"4 columns wide", 4, nil},
+            {"taller", nil, 2}
+          ] do
+        assert {:ok, %{"columns" => ^c, "rows" => ^r}} = Ops.sized(words), words
+      end
+
+      assert {:error, _} = Ops.sized("purple")
+
+      for {words, s} <- [
+            {"minute", 60},
+            {"10 seconds", 10},
+            {"5 minutes", 300},
+            {"hourly", 3600},
+            {"half an hour", 1800},
+            {"an hour", 3600},
+            {"two minutes", 120},
+            {"30s", 30}
+          ] do
+        assert {:ok, ^s} = Ops.often(words), words
+      end
+
+      assert {:error, _} = Ops.often("sometimes")
+    end
+
+    test "how often a board runs again is a setting, and its badge says so" do
+      {:ok, _} = made("which docker containers are running", name: "docker")
+      {:ok, _} = made("an emoji for a word", name: "emo")
+      badge = %{"type" => "badge", "props" => %{"text" => "every 30 s"}}
+      {:ok, _} = Widgets.put_view("docker", [%{"type" => "stack", "children" => [badge]}, %{"type" => "result"}])
+
+      assert {:ok, %{"text" => text, "highlight" => "docker"}} = Chat.say("refresh docker every minute")
+      assert text =~ "every 1 min"
+      assert {:ok, %{"every" => 60, "view" => view}} = Widgets.get("docker")
+      assert JSON.encode!(view) =~ "every 1 min"
+      refute JSON.encode!(view) =~ "every 30 s"
+
+      assert {:error, _} = Widgets.put_every("docker", 2)
+      assert {:error, _} = Widgets.put_every("docker", "soon")
+      assert {:error, _} = Widgets.put_every("emo", 60)
+      assert {:ok, %{"every" => 300}} = Widgets.put_every("docker", "300")
     end
 
     test "removing asks first, and is done only once the person agrees" do
@@ -448,8 +521,13 @@ defmodule WhittleAssistantTest do
       made = api(:post, "/api/widgets", key, pin)
       assert %{"widget" => %{"name" => name}} = JSON.decode!(made.resp_body)
 
-      sized = api(:put, "/api/panels/main", key, %{sizes: %{name => "small"}})
-      assert %{"panel" => %{"id" => "main"}, "widgets" => [%{"size" => "small"}]} = JSON.decode!(sized.resp_body)
+      sized = api(:put, "/api/panels/main", key, %{sizes: %{name => "2x2"}})
+      assert %{"panel" => %{"id" => "main"}, "widgets" => [%{"size" => "2x2", "columns" => 2, "rows" => 2}]} = JSON.decode!(sized.resp_body)
+
+      every = api(:put, "/api/widgets/#{name}/every", key, %{every: 120})
+      assert every.status == 200
+      assert %{"every" => 120} = JSON.decode!(every.resp_body)
+      assert api(:put, "/api/widgets/#{name}/every", key, %{every: 1}).status == 422
 
       assert JSON.decode!(api(:get, "/api/panel", key).resp_body)["widgets"] |> Enum.map(& &1["panel"]) == ["main"]
       assert api(:delete, "/api/widgets/#{name}", key).status == 200

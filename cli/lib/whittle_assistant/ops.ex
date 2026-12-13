@@ -15,7 +15,7 @@ defmodule WhittleAssistant.Ops do
   from "make a widget that…".
   """
 
-  alias WhittleAssistant.{Panel, Whittle, Widgets}
+  alias WhittleAssistant.{Design, Panel, Whittle, Widgets}
 
   @model "assistant"
   @asks_first ~w(remove-panel remove)
@@ -200,11 +200,27 @@ defmodule WhittleAssistant.Ops do
          do: {:ok, done("#{w["title"]} is on #{p["name"]} now.", p["id"], w["name"])}
   end
 
-  defp run(%{"do" => "size", "size" => size} = action, panel) do
+  # The model copies the person's words for a size ("wide", "3 by 2", "two
+  # rows tall"); they become columns and rows here, and what they leave out
+  # stays as it is.
+  defp run(%{"do" => "size"} = action, panel) do
     with {:ok, w} <- widget_named(action["widget"], panel),
          {:ok, p} <- home_of(w["name"], panel),
-         {:ok, _} <- Panel.put(p["id"], %{"sizes" => %{w["name"] => size}}),
-         do: {:ok, done("#{w["title"]} is #{size} now.", p["id"], w["name"])}
+         {:ok, said} <- sized(action["size"]),
+         now = Enum.find(Panel.layout(p["id"], hidden: true), %{"columns" => 3, "rows" => 1}, &(&1["name"] == w["name"])),
+         size = %{"columns" => said["columns"] || now["columns"], "rows" => said["rows"] || now["rows"]},
+         {:ok, panel} <- Panel.put(p["id"], %{"sizes" => %{w["name"] => size}}) do
+      {c, r} = Panel.span(panel["sizes"][w["name"]])
+      {:ok, done("#{w["title"]} is #{count(c, "column")} wide and #{count(r, "row")} tall now.", p["id"], w["name"])}
+    end
+  end
+
+  defp run(%{"do" => "every"} = action, panel) do
+    with {:ok, w} <- widget_named(action["widget"], panel),
+         {:ok, seconds} <- often(action["every"]),
+         {:ok, app} <- Widgets.put_every(w["name"], seconds) do
+      {:ok, done("#{app["title"]} runs again #{Design.every(app["every"])} now.", Panel.of(app["name"]), app["name"])}
+    end
   end
 
   defp run(%{"do" => verb} = action, panel) when verb in ["hide", "show"] do
@@ -300,6 +316,93 @@ defmodule WhittleAssistant.Ops do
 
   defp norm(text), do: text |> String.downcase() |> String.trim() |> String.replace(~r/\s+/, " ")
   defp slug(text), do: text |> String.downcase() |> String.replace(~r/[^a-z0-9]+/, "-") |> String.trim("-")
+
+  @numbers %{
+    "one" => "1",
+    "two" => "2",
+    "three" => "3",
+    "four" => "4",
+    "five" => "5",
+    "six" => "6",
+    "ten" => "10",
+    "fifteen" => "15",
+    "thirty" => "30"
+  }
+
+  @doc """
+  Columns and rows from words for a size, each nil when they don't say it:
+  "3 by 2", "4 columns wide", "two rows tall", or wide (6 columns), half or
+  medium (3), small, narrow or compact (2), tall or taller (2 rows), short
+  (1 row), big or large (6 by 2).
+  """
+  def sized(words) when is_binary(words) do
+    w = numbered(words)
+    pick = fn re -> with [_, n] <- Regex.run(re, w), do: String.to_integer(n), else: (_ -> nil) end
+    by = Regex.run(~r/\b(\d)\s*(?:x|by|×)\s*(\d)\b/, w)
+
+    {c, r} =
+      cond do
+        by -> {String.to_integer(Enum.at(by, 1)), String.to_integer(Enum.at(by, 2))}
+        Regex.match?(~r/\b(big|bigger|large|larger|huge)\b/, w) -> {6, 2}
+        true -> {nil, nil}
+      end
+
+    c =
+      c || pick.(~r/\b(\d)\s*col/) ||
+        word(w, [{~r/\b(wide|wider|full)\b/, 6}, {~r/\b(half|medium)\b/, 3}, {~r/\b(small|smaller|narrow|narrower|compact|tiny)\b/, 2}])
+
+    r = r || pick.(~r/\b(\d)\s*rows?\b/) || word(w, [{~r/\b(tall|taller|high|higher)\b/, 2}, {~r/\b(short|shorter|flat)\b/, 1}])
+
+    if c || r,
+      do: {:ok, %{"columns" => c, "rows" => r}},
+      else: {:error, "I couldn't tell what size you meant. Try 3 by 2, wide or two rows tall."}
+  end
+
+  def sized(_), do: {:error, "I couldn't tell what size you meant. Try 3 by 2, wide or two rows tall."}
+
+  @doc "Seconds from words for how often: \"minute\", \"10 seconds\", \"5 minutes\", \"half an hour\", \"hourly\"."
+  def often(n) when is_integer(n), do: {:ok, n}
+
+  def often(words) when is_binary(words) do
+    w = numbered(words) |> String.replace(~r/\b(an?|every|each|once)\b/, "") |> String.trim()
+
+    unit = %{
+      "s" => 1,
+      "sec" => 1,
+      "second" => 1,
+      "m" => 60,
+      "min" => 60,
+      "minute" => 60,
+      "h" => 3600,
+      "hr" => 3600,
+      "hour" => 3600,
+      "day" => 86_400
+    }
+
+    cond do
+      Regex.match?(~r/half\s*(an\s*)?hour/, w) ->
+        {:ok, 1800}
+
+      w in ["hourly"] ->
+        {:ok, 3600}
+
+      w in ["daily"] ->
+        {:ok, 86_400}
+
+      m = Regex.run(~r/^(\d+)?\s*(s|sec|second|m|min|minute|h|hr|hour|day)s?$/, w) ->
+        [_, n, u] = m
+        {:ok, if(n == "", do: 1, else: String.to_integer(n)) * unit[u]}
+
+      true ->
+        {:error, "I couldn't tell how often you meant. Try every minute or every 30 seconds."}
+    end
+  end
+
+  def often(_), do: {:error, "I couldn't tell how often you meant. Try every minute or every 30 seconds."}
+
+  defp numbered(words), do: words |> String.downcase() |> String.replace(~r/\b(#{Enum.join(Map.keys(@numbers), "|")})\b/, &@numbers[&1])
+
+  defp word(w, pairs), do: Enum.find_value(pairs, fn {re, n} -> if Regex.match?(re, w), do: n end)
 
   defp count(1, word), do: "1 #{word}"
   defp count(n, word), do: "#{n} #{word}s"

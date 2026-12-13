@@ -195,7 +195,11 @@
   }
 
   function card(w) {
-    const n = el("section", `k-card a-widget a-${w.size}${w.hidden ? " a-off" : ""}`);
+    const n = el("section", `k-card a-widget${w.hidden ? " a-off" : ""}`);
+    // Its columns and rows; narrower screens give it at least half the row.
+    n.style.setProperty("--c", w.columns || 3);
+    n.style.setProperty("--cm", Math.max(w.columns || 3, 3));
+    n.style.setProperty("--r", w.rows || 1);
     n.dataset.name = w.name;
     n.setAttribute("aria-label", w.title);
 
@@ -231,17 +235,25 @@
     const bar = el("div", "a-tools");
     const i = widgets.indexOf(w);
 
-    const size = el("select", "k-select a-size");
-    size.setAttribute("aria-label", `How wide ${w.title} is`);
-    sizes.forEach((s) => { const o = el("option", null, s[0].toUpperCase() + s.slice(1)); o.value = s; size.append(o); });
-    size.value = w.size;
-    size.onchange = () => save({ sizes: { [w.name]: size.value } }, w.name);
+    // Its size: columns of the panel's 6, and rows.
+    const cols = choice(`How many columns ${w.title} takes`, range(sizes?.columns || 6).map((c) => [c, `${c} ${c === 1 ? "column" : "columns"}`]), w.columns);
+    const rows = choice(`How many rows ${w.title} takes`, range(sizes?.rows || 3).map((r) => [r, `${r} ${r === 1 ? "row" : "rows"}`]), w.rows);
+    cols.onchange = rows.onchange = () => save({ sizes: { [w.name]: `${cols.value}x${rows.value}` } }, w.name);
 
     const earlier = button("Earlier", "ghost", () => move(w.name, widgets[i - 1].name), { "aria-label": `Move ${w.title} earlier` });
     const later = button("Later", "ghost", () => move(w.name, widgets[i + 1].name, true), { "aria-label": `Move ${w.title} later` });
     earlier.disabled = i === 0;
     later.disabled = i === widgets.length - 1;
-    bar.append(earlier, later, size);
+    bar.append(earlier, later, cols, rows);
+
+    // How often a board asks again.
+    if (w.block === "board") {
+      const often = [[10, "10 s"], [30, "30 s"], [60, "1 min"], [300, "5 min"], [900, "15 min"], [3600, "1 h"]];
+      if (w.every && !often.some(([s]) => s === w.every)) often.push([w.every, `${w.every} s`]);
+      const every = choice(`How often ${w.title} runs again`, often.sort((a, b) => a[0] - b[0]).map(([s, t]) => [s, `Every ${t}`]), w.every);
+      every.onchange = () => setEvery(w, Number(every.value));
+      bar.append(every);
+    }
 
     if (panels.length > 1) {
       const to = el("select", "k-select a-size");
@@ -259,6 +271,28 @@
       button("Remove", "ghost a-danger", () => remove(w)),
     );
     return bar;
+  }
+
+  function choice(label, options, value) {
+    const s = el("select", "k-select a-size");
+    s.setAttribute("aria-label", label);
+    options.forEach(([v, text]) => { const o = el("option", null, text); o.value = String(v); s.append(o); });
+    s.value = String(value);
+    return s;
+  }
+
+  function range(n) {
+    return Array.from({ length: n }, (_, i) => i + 1);
+  }
+
+  async function setEvery(w, seconds) {
+    try {
+      await api("PUT", `/api/widgets/${encodeURIComponent(w.name)}/every`, { every: seconds });
+      await reload();
+      document.querySelector(`.a-widget[data-name="${CSS.escape(w.name)}"] .a-tools select[aria-label^="How often"]`)?.focus();
+    } catch (error) {
+      notice(error.message);
+    }
   }
 
   // In edit mode, above the widgets: the panel's name, and removing it.

@@ -258,6 +258,11 @@ defmodule WhittleAssistant.Server do
     keyed(conn, fn -> Widgets.put_view(name, conn.body_params["view"]) end)
   end
 
+  # How often a board runs again: {"every": SECONDS}.
+  put "/api/widgets/:name/every" do
+    keyed(conn, fn -> Widgets.put_every(name, conn.body_params["every"]) end)
+  end
+
   delete "/api/widgets/:name" do
     keyed(conn, fn -> Widgets.remove(name) end)
   end

@@ -1,18 +1,18 @@
 # Whittle Assistant
 
-A panel of widgets and a chat, on [Whittle](https://github.com/filipecabaco/whittle)'s models on your Mac. Whittle is the harness for small local models; the assistant is one command, `whittle-assistant`, a page at `http://127.0.0.1:4749`, a Mac app that's on its way, and a Raycast extension. It only talks to Whittle through its public interfaces: the `whittle` command with `--json` output, ACP (`whittle acp`), MCP (`whittle mcp`) and `whittle serve`. It never reaches into Whittle's internals.
+A panel of widgets and a chat, on [Whittle](https://github.com/filipecabaco/whittle)'s models on your Mac. Whittle is the harness for small local models; the assistant is one command, `whittle-assistant`, a page at `http://127.0.0.1:4749`, a Mac app, and a Raycast extension. It only talks to Whittle through its public interfaces: the `whittle` command with `--json` output, ACP (`whittle acp`), MCP (`whittle mcp`) and `whittle serve`. It never reaches into Whittle's internals.
 
 Website: https://filipecabaco.github.io/whittle-assistant/
 
 ## Install
 
-On a Mac with Apple silicon and [Raycast](https://www.raycast.com):
+On a Mac with Apple silicon:
 
 ```sh
 curl -fsSL https://filipecabaco.github.io/whittle-assistant/install.sh | sh
 ```
 
-The [script](site/install.sh) checks that Raycast is there and that Whittle answers. If Whittle isn't installed, it offers to run [Whittle's installer](https://filipecabaco.github.io/whittle/#install) first; then run `whittle setup` for the models. It downloads the latest release, checks each file's SHA-256, puts the `whittle-assistant` command next to `whittle`, the extension in `~/.local/share/whittle-assistant/raycast`, and has Raycast import it. Raycast asks first. If nothing opens, run Import Extension in Raycast and choose that folder. Raycast keeps its own copy, so run the installer again to update everything. `WHITTLE_ASSISTANT_VERSION=v0.1.N` picks a release.
+The [script](site/install.sh) checks that Whittle answers. If Whittle isn't installed, it offers to run [Whittle's installer](https://filipecabaco.github.io/whittle/#install) first; then run `whittle setup` for the models. It downloads the latest release, checks each file's SHA-256, and puts the Mac app, Whittle Assistant, in `~/Applications` and the `whittle-assistant` command next to `whittle`. With [Raycast](https://www.raycast.com) on the Mac, it also puts the extension in `~/.local/share/whittle-assistant/raycast` and has Raycast import it; Raycast asks first. If nothing opens, run Import Extension in Raycast and choose that folder. Raycast keeps its own copy, so run the installer again to update everything. `WHITTLE_ASSISTANT_VERSION=v0.1.N` picks a release, `WHITTLE_ASSISTANT_APPS=DIR` puts the app elsewhere, and `WHITTLE_ASSISTANT_APP=no` leaves it out.
 
 Then:
 
@@ -22,7 +22,7 @@ whittle-assistant open
 
 ### Coming from whittle-apps
 
-The assistant was called `whittle-apps`, and its widgets were micro apps, made with `whittle-micro` before that. The installer moves `~/.local/share/whittle-apps` to `~/.local/share/whittle-assistant` when the new folder isn't there yet, and renames its `micro` folder to `widgets`. It turns an old `whittle-apps` into a shim for `whittle-assistant`, and an old `whittle-micro` into a shim for `whittle-assistant widget`, so scripts that use them keep working. `whittle-assistant micro` still works too, as another name for `widget`.
+The assistant was called `whittle-apps`, and its widgets were micro apps, made with `whittle-micro` before that. The installer moves what's in `~/.local/share/whittle-apps` to `~/.local/share/whittle-assistant`, leaving anything the new folder already has a copy of where it is (and saying so), and renames its `micro` folder to `widgets`. It turns an old `whittle-apps` into a shim for `whittle-assistant`, and an old `whittle-micro` into a shim for `whittle-assistant widget`, so scripts that use them keep working. `whittle-assistant micro` still works too, as another name for `widget`.
 
 ## One command
 
@@ -49,7 +49,7 @@ Everything is kept in `~/.local/share/whittle-assistant` (`WHITTLE_ASSISTANT_HOM
 
 ## Panels
 
-A panel is a named set of widgets, such as "My Machine", "Docker" or "Work", each asking one of Whittle's models. `whittle-assistant open` shows the first, and the rail lists them all, with New panel at the end. Press Edit to rename a panel or remove it, and to arrange its widgets: drag one, or use Earlier and Later. Make it small, medium or wide, move it to another panel, hide it, remove it, or press Change in chat to change how it looks. Removing a panel doesn't remove its widgets: they move to the first panel. From a terminal:
+A panel is a named set of widgets, such as "My Machine", "Docker" or "Work", each asking one of Whittle's models. `whittle-assistant open` shows the first, and the rail lists them all, with New panel at the end. Press Edit to rename a panel or remove it, and to arrange its widgets: drag one, or use Earlier and Later. Set how many of the panel's 6 columns and up to 3 rows it takes and how often it asks again, move it to another panel, hide it, remove it, or press Change in chat to change how it looks. Removing a panel doesn't remove its widgets: they move to the first panel. From a terminal:
 
 ```sh
 whittle-assistant panel                         # every panel
@@ -58,7 +58,8 @@ whittle-assistant panel rename main "My Machine"
 whittle-assistant widget make --panel docker "which docker containers are running"
 whittle-assistant widget move containers docker
 whittle-assistant widget list
-whittle-assistant widget size containers wide
+whittle-assistant widget size containers 6x2      # columns x rows; wide, tall and large work too
+whittle-assistant widget every containers 300     # ask again every 5 minutes
 whittle-assistant widget hide containers        # show puts it back
 ```
 
@@ -78,7 +79,7 @@ The large model may add a `kit` block after its words: a tree of the kit's compo
 
 ### Arranging panels in the chat
 
-`models/assistant.json` is a Whittle model that knows the assistant: "a new panel called Work", "move containers to the Docker dashboard", "make battery wide", "put the clock last", "hide weather", "remove the Travel panel". It only writes one action as JSON, such as `{"do": "position", "widget": "clock", "position": "last"}`, and runs nothing. The assistant does the action, with the same checks as the page and the command, and asks before it removes anything. It passes its 25 tests on Whittle's medium model.
+`models/assistant.json` is a Whittle model that knows the assistant: "a new panel called Work", "move containers to the Docker dashboard", "make battery 3 by 2", "refresh the clock every minute", "put the clock last", "hide weather", "remove the Travel panel". It only writes one action as JSON, such as `{"do": "position", "widget": "clock", "position": "last"}`, and runs nothing. For a size or how often, it copies the person's words (`"3 by 2"`, `"5 minutes"`), and the assistant turns them into columns, rows and seconds, because Whittle only lets a writer use what's in the message. The assistant does the action, with the same checks as the page and the command, and asks before it removes anything. It passes its 33 tests on Whittle's medium model, with no training.
 
 Add it once, and agree to it in the terminal:
 
@@ -156,7 +157,7 @@ When a command would change something, the widget shows what would run, and runs
 
 When the app is installed, `whittle-assistant open` opens it. Otherwise, and with `--browser`, it opens the browser.
 
-CI adds `whittle-assistant-app-aarch64-darwin.zip` to each release. It's signed ad hoc and not notarized, so macOS blocks it at first: right-click it and choose Open. The installer doesn't install it yet.
+CI adds `whittle-assistant-app-aarch64-darwin.zip` to each release, and the installer puts it in `~/Applications`. It's signed ad hoc and not notarized. Installed by the script, which downloads it with curl, it opens as it is; downloaded in a browser, macOS stops it the first time: right-click it and choose Open.
 
 To build it from a clone (`app/README.md` has more):
 

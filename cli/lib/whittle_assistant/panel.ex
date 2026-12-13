@@ -1,26 +1,62 @@
 defmodule WhittleAssistant.Panel do
   @moduledoc """
   Panels: named sets of widgets, such as "My Machine", "Docker" and "Work". Each
-  keeps its widgets in order, how wide each is, and which are hidden. They're one
+  keeps its widgets in order, each one's size and which are hidden. They're one
   small JSON file, `panel.json`, beside the widgets:
 
       {"panels": [
         {"id": "main", "name": "Main", "widgets": ["battery"], "sizes": {}, "hidden": []},
-        {"id": "docker", "name": "Docker", "widgets": ["containers"], "sizes": {"containers": "wide"}, "hidden": []}
+        {"id": "docker", "name": "Docker", "widgets": ["containers"], "sizes": {"containers": "6x2"}, "hidden": []}
       ]}
 
   A widget that's on no panel shows on the first one, so a widget made anywhere
   (the chat, the command, Raycast) lands somewhere, and one that's gone is left
   out. There's always at least one panel. The file from before panels had names,
   `{"order", "sizes", "hidden"}`, is read as the first panel, "Main".
+
+  A panel is a grid of 6 columns, in rows of one height. A widget's size is
+  how many of each it takes, written `"COLUMNSxROWS"`: 1 to 6 columns, 1 to 3
+  rows. A name stands for a size: small is 2x1, medium 3x1, wide 6x1, tall 3x2
+  and large 6x2. A widget without one is medium.
   """
 
   alias WhittleAssistant.Widgets
 
-  @sizes ~w(small medium wide)
+  @columns 6
+  @rows 3
+  @named [{"small", "2x1"}, {"medium", "3x1"}, {"wide", "6x1"}, {"tall", "3x2"}, {"large", "6x2"}]
   @first %{"id" => "main", "name" => "Main", "widgets" => [], "sizes" => %{}, "hidden" => []}
 
-  def sizes, do: @sizes
+  @doc "The sizes that have names, and how many columns and rows a panel has."
+  def sizes, do: %{"named" => Map.new(@named), "columns" => @columns, "rows" => @rows}
+
+  @doc """
+  A size made whole, `"COLUMNSxROWS"`, from that, a name such as `"wide"`, or
+  `%{"columns" => 3, "rows" => 2}`.
+  """
+  def size(%{"columns" => c, "rows" => r}), do: size("#{c}x#{r}")
+
+  def size(text) when is_binary(text) do
+    text = text |> String.trim() |> String.downcase()
+    text = List.keyfind(@named, text, 0, {text, text}) |> elem(1)
+
+    with [c, r] <- String.split(text, "x"),
+         {c, ""} <- Integer.parse(c),
+         {r, ""} <- Integer.parse(r),
+         true <- c in 1..@columns and r in 1..@rows do
+      {:ok, "#{c}x#{r}"}
+    else
+      _ -> :error
+    end
+  end
+
+  def size(_), do: :error
+
+  @doc "How many columns and rows a size takes."
+  def span(size) do
+    [c, r] = size |> String.split("x") |> Enum.map(&String.to_integer/1)
+    {c, r}
+  end
 
   def path, do: Path.join(WhittleAssistant.home(), "panel.json")
 
@@ -63,7 +99,13 @@ defmodule WhittleAssistant.Panel do
         by_name = Map.new(Widgets.list(), &{&1["name"], &1})
         widgets = Enum.flat_map(panel["widgets"], &List.wrap(by_name[&1]))
         {shown, hidden} = Enum.split_with(widgets, &(&1["name"] not in panel["hidden"]))
-        sized = fn w, h -> w |> Map.put("size", panel["sizes"][w["name"]] || "medium") |> Map.put("hidden", h) end
+
+        sized = fn w, h ->
+          size = panel["sizes"][w["name"]] || "3x1"
+          {c, r} = span(size)
+          Map.merge(w, %{"size" => size, "columns" => c, "rows" => r, "hidden" => h})
+        end
+
         Enum.map(shown, &sized.(&1, false)) ++ if(opts[:hidden], do: Enum.map(hidden, &sized.(&1, true)), else: [])
 
       _ ->
@@ -88,7 +130,7 @@ defmodule WhittleAssistant.Panel do
   Changes a panel: any of `"name"`, `"order"` (its widgets' names), `"sizes"`
   (name to size) and `"hidden"` (names). Its widgets that `order` leaves out keep
   their place after the rest. Every name must be a widget on it, and every size
-  one of #{inspect(@sizes)}.
+  one `size/1` takes.
   """
   def put(id, %{} = change) do
     panels = all()
@@ -225,7 +267,8 @@ defmodule WhittleAssistant.Panel do
       "id" => if(is_binary(p["id"]), do: slug(p["id"]), else: ""),
       "name" => if(is_binary(p["name"]) and String.trim(p["name"]) != "", do: String.trim(p["name"]), else: "Panel"),
       "widgets" => p["widgets"] |> strings() |> Enum.uniq(),
-      "sizes" => for({name, size} <- if(is_map(p["sizes"]), do: p["sizes"], else: %{}), size in @sizes, into: %{}, do: {name, size}),
+      "sizes" =>
+        for({name, size} <- if(is_map(p["sizes"]), do: p["sizes"], else: %{}), {:ok, size} <- [size(size)], into: %{}, do: {name, size}),
       "hidden" => strings(p["hidden"])
     }
   end
@@ -268,9 +311,19 @@ defmodule WhittleAssistant.Panel do
   defp sizes(%{} = given, now, on) do
     Enum.reduce_while(given, {:ok, now}, fn {name, size}, {:ok, acc} ->
       cond do
-        not MapSet.member?(on, name) -> {:halt, {:error, "There's no widget called #{inspect(name)} on this panel."}}
-        size not in @sizes -> {:halt, {:error, "A size is one of: #{Enum.join(@sizes, ", ")}."}}
-        true -> {:cont, {:ok, Map.put(acc, name, size)}}
+        not MapSet.member?(on, name) ->
+          {:halt, {:error, "There's no widget called #{inspect(name)} on this panel."}}
+
+        true ->
+          case size(size) do
+            {:ok, size} ->
+              {:cont, {:ok, Map.put(acc, name, size)}}
+
+            :error ->
+              {:halt,
+               {:error,
+                "A size is columns x rows, such as 3x2 (1 to #{@columns} columns, 1 to #{@rows} rows), or one of: #{Enum.map_join(@named, ", ", &elem(&1, 0))}."}}
+          end
       end
     end)
   end

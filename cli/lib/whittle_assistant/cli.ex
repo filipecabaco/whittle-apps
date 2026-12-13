@@ -60,7 +60,9 @@ defmodule WhittleAssistant.CLI do
     whittle-assistant widget list [--json]    every widget, panel by panel, in order (--panel ID: one panel)
     whittle-assistant widget run NAME --json  ask a widget's model once, as the panel would (Raycast uses it)
     whittle-assistant widget open NAME        open a widget on a page of its own
-    whittle-assistant widget size NAME SIZE   small, medium or wide on its panel
+    whittle-assistant widget size NAME SIZE   columns x rows on its panel, such as 3x2 (1-6 by 1-3),
+                                        or small (2x1), medium (3x1), wide (6x1), tall (3x2), large (6x2)
+    whittle-assistant widget every NAME SECONDS   how often a board runs again (5 to 86400)
     whittle-assistant widget hide NAME        keep it off its panel; show NAME puts it back
                                         (size, hide and show take --panel ID, for a widget on more than one)
     whittle-assistant widget move NAME ID     move it to another panel
@@ -210,9 +212,16 @@ defmodule WhittleAssistant.CLI do
     widgets = Widgets.list()
     serving = if Server.serving?(), do: "serving at http://127.0.0.1:#{Server.port()}", else: "not serving. Open it: whittle-assistant open"
 
+    app =
+      case Enum.find([Path.expand("~/Applications/#{@app}.app"), "/Applications/#{@app}.app"], &File.dir?/1) do
+        nil -> "not installed. Install it: #{WhittleAssistant.install()}"
+        path -> "in #{Path.dirname(path)}"
+      end
+
     """
     whittle-assistant  #{version()}
     Whittle            #{whittle}
+    Mac app            #{app}
     Raycast            #{raycast}
     Widgets            #{length(widgets)} in #{Widgets.home()}
     Assistant          #{serving}
@@ -321,7 +330,8 @@ defmodule WhittleAssistant.CLI do
          {:ok, p} <- panel_of(w["name"], panel) do
       case {verb, args} do
         {"size", [_, size]} ->
-          with {:ok, _} <- Panel.put(p["id"], %{"sizes" => %{w["name"] => size}}), do: {:ok, "#{w["name"]} is #{size} on #{p["name"]}."}
+          with {:ok, panel} <- Panel.put(p["id"], %{"sizes" => %{w["name"] => size}}),
+               do: {:ok, "#{w["name"]} is #{panel["sizes"][w["name"]]} on #{p["name"]}."}
 
         {"hide", [_]} ->
           with {:ok, _} <- Panel.hide(p["id"], w["name"], true),
@@ -331,10 +341,17 @@ defmodule WhittleAssistant.CLI do
           with {:ok, _} <- Panel.hide(p["id"], w["name"], false), do: {:ok, "#{w["name"]} is on #{p["name"]}."}
 
         _ ->
-          {:error, "Try: whittle-assistant widget #{verb} NAME#{if verb == "size", do: " small|medium|wide"}"}
+          {:error, "Try: whittle-assistant widget #{verb} NAME#{if verb == "size", do: " COLUMNSxROWS"}"}
       end
     end
   end
+
+  defp micro(["every", name, seconds]) do
+    with {:ok, app} <- Widgets.put_every(name, seconds),
+         do: {:ok, "#{app["name"]} runs again #{WhittleAssistant.Design.every(app["every"])}."}
+  end
+
+  defp micro(["every" | _]), do: {:error, "Try: whittle-assistant widget every NAME SECONDS"}
 
   defp micro(["position", name, at | rest]) do
     with {:ok, panel, []} <- on_panel(rest),

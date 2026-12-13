@@ -92,7 +92,7 @@ whittle-assistant widget position containers first</pre>
           </li>
           <li>
             <h3>Edit in place</h3>
-            <p>Drag a widget, or use Earlier and Later. Make it small, medium or wide, move it to another panel, hide it, or remove it. Rename the panel at the top.</p>
+            <p>Drag a widget, or use Earlier and Later. Set how many of the panel's 6 columns and how many rows it takes, how often it asks again, move it to another panel, hide it, or remove it. Rename the panel at the top.</p>
           </li>
           <li>
             <h3>Removing a panel keeps its widgets</h3>
@@ -173,13 +173,12 @@ whittle-assistant widget list</pre>
       <div class="wrap split">
         <div class="head">
           <h2>A Mac app.</h2>
-          <p>The same assistant in a window of its own, made with ex_tauri, with <code>whittle-assistant</code> packed inside it by Ampoule. Each release has it as a zip. Once it's in Applications, <code>whittle-assistant open</code> opens it.</p>
-          <pre class="code">curl -fsSLO https://github.com/filipecabaco/whittle-assistant/releases/latest/download/whittle-assistant-app-aarch64-darwin.zip</pre>
+          <p>The same assistant in a window of its own, made with ex_tauri, with its backend packed inside it by Ampoule. <a href="#install">The installer</a> puts it in <code>~/Applications</code>, and <code>whittle-assistant open</code> opens it.</p>
         </div>
         <ol class="rules">
           <li>
             <h3>Not notarized yet</h3>
-            <p>It's signed for this build only, so macOS stops it the first time. Right-click it and choose Open, once. The installer doesn't install it yet.</p>
+            <p>It's signed for this build only. Installed by the script it opens as it is. The zip from a release page, downloaded in a browser, is stopped the first time: right-click the app and choose Open, once.</p>
           </li>
           <li>
             <h3>The browser, whenever you like</h3>
@@ -278,8 +277,8 @@ whittle-assistant widget list</pre>
         </div>
         <ol class="steps">
           <li>
-            <h3>Get Raycast</h3>
-            <p>From <a href="https://www.raycast.com">raycast.com</a>, and open it once.</p>
+            <h3>Raycast, if you use it</h3>
+            <p>From <a href="https://www.raycast.com">raycast.com</a>, opened once, before the installer. Without it, the app and the command are installed and the extension isn't.</p>
           </li>
           <li>
             <h3>Run the installer</h3>
@@ -289,7 +288,7 @@ whittle-assistant widget list</pre>
           <li>
             <h3>Open it</h3>
             <pre class="code">whittle-assistant open</pre>
-            <p>Raycast asks to import the extension; say yes. If nothing opens, run Import Extension and choose <code>~/.local/share/whittle-assistant/raycast</code>. Run the installer again to update. <code>whittle-assistant status</code> shows what's installed. For a window of its own, add <a href="#app">the Mac app</a>.</p>
+            <p>It opens <a href="#app">the Mac app</a>, which the installer put in <code>~/Applications</code>. With Raycast, Raycast asks to import the extension; say yes. If nothing opens, run Import Extension and choose <code>~/.local/share/whittle-assistant/raycast</code>. Run the installer again to update. <code>whittle-assistant status</code> shows what's installed.</p>
           </li>
         </ol>
       </div>

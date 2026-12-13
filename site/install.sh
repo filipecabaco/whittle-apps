@@ -1,20 +1,26 @@
 #!/bin/sh
-# Installs Whittle Assistant: the whittle-assistant command, a panel of widgets
-# and a chat on Whittle's models, and the Raycast extension.
+# Installs Whittle Assistant: a panel of widgets and a chat on Whittle's models,
+# as the Whittle Assistant app, the whittle-assistant command, and the Raycast
+# extension when Raycast is on this Mac.
 #
 #   curl -fsSL https://filipecabaco.github.io/whittle-assistant/install.sh | sh
 #
-# It checks that Whittle and Raycast are on this Mac (and offers to install
-# Whittle if it isn't), downloads the latest release from GitHub, checks each
-# file against the SHA-256 published with it, puts whittle-assistant next to
-# whittle, the extension in ~/.local/share/whittle-assistant/raycast, and has
-# Raycast import it. Raycast asks before it does. Run it again to update. No
-# sudo, no Node, no npm, no Elixir, and your shell's files are left alone.
+# It checks that Whittle is on this Mac (and offers to install it if it isn't),
+# downloads the latest release from GitHub, checks each file against the
+# SHA-256 published with it, and puts:
+#   Whittle Assistant.app in ~/Applications
+#   whittle-assistant next to whittle, in ~/.local/bin
+#   the Raycast extension in ~/.local/share/whittle-assistant/raycast, which
+#   Raycast imports once you agree; skipped when Raycast isn't installed.
+# Run it again to update. No sudo, no Node, no npm, no Elixir, and your shell's
+# files are left alone.
 #
-# Coming from whittle-apps, it moves ~/.local/share/whittle-apps to
-# ~/.local/share/whittle-assistant, renames its micro folder to widgets, and
+# Coming from whittle-apps, it moves what's in ~/.local/share/whittle-apps to
+# ~/.local/share/whittle-assistant without overwriting anything, renames its micro folder to widgets, and
 # turns an old whittle-apps or whittle-micro into a shim for whittle-assistant.
 #
+# WHITTLE_ASSISTANT_APPS=DIR puts the app somewhere other than ~/Applications,
+# and WHITTLE_ASSISTANT_APP=no leaves the app out.
 # WHITTLE_ASSISTANT_VERSION=v0.1.N picks a release (WHITTLE_APPS_VERSION still
 # works), WHITTLE_ASSISTANT_HOME=DIR keeps everything in DIR,
 # WHITTLE_ASSISTANT_DOWNLOAD=URL downloads from somewhere else, such as a
@@ -30,9 +36,10 @@ if [ "$(uname -s)" != Darwin ] || [ "$(uname -m)" != arm64 ]; then
   fail "Whittle runs on Macs with Apple silicon only. This is $(uname -s) on $(uname -m)."
 fi
 
-# Raycast first: without it there's nothing to install into.
+# Raycast is optional: without it, the app and the command are installed and the extension isn't.
+raycast=yes
 if [ ! -d /Applications/Raycast.app ] && [ ! -d "$HOME/Applications/Raycast.app" ]; then
-  fail "Raycast isn't installed. Get it from https://www.raycast.com, open it once, then run this again."
+  raycast=no
 fi
 
 # Piped from curl, the script's input isn't the keyboard, so questions are asked on the terminal.
@@ -46,7 +53,7 @@ asked() {
 # The extension runs `whittle` from ~/.local/bin, as Whittle's installer puts it there.
 whittle=${WHITTLE_PREFIX:-$HOME/.local}/bin/whittle
 if [ ! -x "$whittle" ]; then
-  echo "Whittle isn't installed. The extension needs it: it's what answers."
+  echo "Whittle isn't installed. The assistant needs it: it's what answers."
   if asked "Install Whittle now, from https://filipecabaco.github.io/whittle/install.sh?"; then
     curl -fsSL https://filipecabaco.github.io/whittle/install.sh | sh || fail "Whittle didn't install."
   else
@@ -57,7 +64,7 @@ fi
 
 case $("$whittle" list --json 2>/dev/null || true) in
   \[*) echo "ok: Whittle answers ($("$whittle" version 2>/dev/null || echo "unknown version"))" ;;
-  *) fail "Whittle didn't answer, or it's too old for the extension. Update it: curl -fsSL https://filipecabaco.github.io/whittle/install.sh | sh" ;;
+  *) fail "Whittle didn't answer, or it's too old for the assistant. Update it: curl -fsSL https://filipecabaco.github.io/whittle/install.sh | sh" ;;
 esac
 
 version=${WHITTLE_ASSISTANT_VERSION:-${WHITTLE_APPS_VERSION:-}}
@@ -90,15 +97,40 @@ chmod 755 "$tmp/whittle-assistant-aarch64-darwin"
 "$tmp/whittle-assistant-aarch64-darwin" version >/dev/null 2>&1 || fail "whittle-assistant didn't start on this Mac, so it wasn't installed."
 
 name="whittle-raycast.tar.gz"
-fetch "$name"
+if [ "$raycast" = yes ]; then fetch "$name"; fi
+
+# The app: Whittle Assistant.app, zipped with ditto. It carries its own backend.
+app_name="Whittle Assistant.app"
+apps=${WHITTLE_ASSISTANT_APPS:-$HOME/Applications}
+app_zip=whittle-assistant-app-aarch64-darwin.zip
+case ${WHITTLE_ASSISTANT_APP:-yes} in
+  no | NO | 0 | false) with_app=no ;;
+  *) with_app=yes ;;
+esac
+if [ "$with_app" = yes ]; then
+  fetch "$app_zip"
+  mkdir -p "$tmp/app"
+  ditto -x -k "$tmp/$app_zip" "$tmp/app" || fail "Couldn't unpack $app_zip, so the app wasn't installed."
+  [ -x "$tmp/app/$app_name/Contents/MacOS/whittle_assistant_app" ] || fail "$app_zip has no $app_name in it, so it wasn't installed."
+fi
 
 # whittle-apps kept everything in ~/.local/share/whittle-apps, with widgets in
-# micro. Moved once, and only when there's nothing at the new place yet.
+# micro. Each thing in it moves to the new place, unless the new place has one
+# of that name already: nothing is overwritten, and what stays is named. Only
+# for the usual place; with WHITTLE_ASSISTANT_HOME set, the old one is left alone.
 old=$HOME/.local/share/whittle-apps
-if [ -d "$old" ] && [ ! -e "$home" ]; then
-  mkdir -p "$(dirname "$home")"
-  mv "$old" "$home"
-  echo "Moved $old to $home"
+if [ -z "${WHITTLE_ASSISTANT_HOME:-}" ] && [ -d "$old" ]; then
+  mkdir -p "$home"
+  for item in "$old"/* "$old"/.[!.]*; do
+    [ -e "$item" ] || continue
+    base=$(basename "$item")
+    if [ -e "$home/$base" ]; then
+      echo "Left $item where it is: $home/$base is there already."
+    else
+      mv "$item" "$home/$base"
+    fi
+  done
+  if rmdir "$old" 2>/dev/null; then echo "Moved $old to $home"; fi
 fi
 if [ -d "$home/micro" ] && [ ! -e "$home/widgets" ]; then
   mv "$home/micro" "$home/widgets"
@@ -131,27 +163,39 @@ SHIM
   echo "whittle-micro is now whittle-assistant widget; the old name still works."
 fi
 
-mkdir -p "$tmp/raycast"
-tar -xzf "$tmp/$name" -C "$tmp/raycast"
-[ -f "$tmp/raycast/package.json" ] || fail "The download has no package.json, so it wasn't installed."
+# Replaced whole, so a file a newer release dropped doesn't linger. A copy
+# that's open keeps running until it's quit; the next start is the new one.
+if [ "$with_app" = yes ]; then
+  mkdir -p "$apps"
+  rm -rf "$apps/$app_name"
+  mv "$tmp/app/$app_name" "$apps/$app_name"
+  echo "Installed $apps/$app_name"
+fi
 
-# Replaced whole, so a file a newer release dropped doesn't linger.
 mkdir -p "$home"
-rm -rf "$dest"
-mv "$tmp/raycast" "$dest"
-echo "Installed the extension in $dest"
-echo
+if [ "$raycast" = yes ]; then
+  mkdir -p "$tmp/raycast"
+  tar -xzf "$tmp/$name" -C "$tmp/raycast"
+  [ -f "$tmp/raycast/package.json" ] || fail "The download has no package.json, so it wasn't installed."
 
-# whittle-assistant has Raycast import it, and says what to do if nothing opens.
-# It can only see ~/.local/share/whittle-assistant; elsewhere, this says what to do.
-WHITTLE_ASSISTANT_HOME="$home" "$bin/whittle-assistant" raycast 2>/dev/null || cat <<EOT
+  rm -rf "$dest"
+  mv "$tmp/raycast" "$dest"
+  echo "Installed the extension in $dest"
+  echo
+
+  # whittle-assistant has Raycast import it, and says what to do if nothing opens.
+  # It can only see ~/.local/share/whittle-assistant; elsewhere, this says what to do.
+  WHITTLE_ASSISTANT_HOME="$home" "$bin/whittle-assistant" raycast 2>/dev/null || cat <<EOT
 Run Import Extension in Raycast and choose:
   $dest
 EOT
+else
+  echo "Raycast isn't installed, so its extension was left out. Install Raycast and run this again to add it."
+fi
 
 cat <<EOT
 
-To open the panel and the chat:
+To open the panel and the chat: open Whittle Assistant from $apps, or run
   whittle-assistant open
 To make a widget from a terminal:
   whittle-assistant widget make "which docker containers are running"

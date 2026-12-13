@@ -118,10 +118,18 @@ defmodule WhittleAssistant.Design do
       "children" => [
         %{"type" => "button", "props" => %{"label" => "Run again", "action" => "refresh", "variant" => "outline"}},
         %{"type" => "updated"},
-        %{"type" => "badge", "props" => %{"text" => "every #{app["every"]} s", "variant" => "outline"}}
+        %{"type" => "badge", "props" => %{"text" => every(app["every"]), "variant" => "outline"}}
       ]
     }
   end
+
+  @doc "How often a board runs again, as its badge says it: every 30 s, every 5 min, every 1 h."
+  def every(seconds) when is_integer(seconds) and seconds >= 3600 and rem(seconds, 3600) == 0, do: "every #{div(seconds, 3600)} h"
+  def every(seconds) when is_integer(seconds) and seconds >= 60 and rem(seconds, 60) == 0, do: "every #{div(seconds, 60)} min"
+  def every(seconds), do: "every #{seconds} s"
+
+  @doc "Whether a badge's text is one `every/1` wrote."
+  def every?(text), do: is_binary(text) and Regex.match?(~r/^every \d+ (s|min|h)$/, text)
 
   # A column for each slot some row fills; the state or kind as a badge.
   defp columns(rows) do
