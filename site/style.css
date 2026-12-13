@@ -1,5 +1,5 @@
 /* Whittle Assistant, a sibling of Whittle's site: the same tokens, from Whittle's DESIGN.md.
-   Whittle. Fresh-cut basswood, carpenter's-pencil graphite, one chalk-line blue.
+   Whittle. Pale ash, carpenter's-pencil graphite, one chalk-line blue.
    The tokens are written down in DESIGN.md. */
 
 @font-face {
@@ -233,3 +233,10 @@ pre.code:has(.copy) { padding-right: 76px; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* Pictures of the assistant, as it runs: square edges and a hairline, like any panel. */
+.shot-band { padding-block: clamp(32px, 5vw, 64px); }
+.shot { margin: 0; }
+.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--grain); background: var(--raised); }
+.shot figcaption { margin-top: 12px; color: var(--ink-2); font-size: var(--t-small); }
+.shot.small { margin-top: 24px; }
