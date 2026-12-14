@@ -148,6 +148,8 @@ for old_cmd in whittle-apps whittle-micro; do
   fi
 done
 
+mkdir -p "$home"
+
 # Replaced whole, so a file a newer release dropped doesn't linger. A copy
 # that's open keeps running until it's quit; the next start is the new one.
 if [ "$with_app" = yes ]; then
@@ -156,11 +158,9 @@ if [ "$with_app" = yes ]; then
   mv "$tmp/app/$app_name" "$apps/$app_name"
   echo "Installed $apps/$app_name"
   # whittle-assistant can't look in Applications from its sandbox, so this says where the app went, for status.
-  mkdir -p "$home"
   printf '%s\n' "$apps/$app_name" >"$home/app"
 fi
 
-mkdir -p "$home"
 if [ "$raycast" = yes ]; then
   mkdir -p "$tmp/raycast"
   tar -xzf "$tmp/$name" -C "$tmp/raycast"

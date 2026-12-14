@@ -1,6 +1,6 @@
 const { Action, ActionPanel, Clipboard, Detail, Icon } = require("@raycast/api");
 const { createElement: h, useEffect, useState } = require("react");
-const { whittle } = require("./shared.js");
+const { fenced, whittle } = require("./shared.js");
 
 const LIMIT = 20_000;
 
@@ -24,10 +24,8 @@ exports.default = function Clean() {
   if (result.error) return h(Detail, { markdown: `# Couldn't clean it\n\n${result.error}` });
 
   const hidden = Object.entries(result.hidden);
-  const fence = "`".repeat(Math.max(3, ...(result.text.match(/`+/g) ?? []).map((run) => run.length + 1)));
-
   return h(Detail, {
-    markdown: `${fence}\n${result.text}\n${fence}`,
+    markdown: fenced(result.text),
     metadata: h(
       Detail.Metadata,
       null,

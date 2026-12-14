@@ -44,7 +44,7 @@ The app is signed ad hoc, not with a Developer ID, so a copy downloaded from the
 - `lib/whittle_assistant_app.ex`: starts the server on the window's port and 4749, and the part of ex_tauri that stops it when the window goes. If `whittle-assistant serve` has 4749, it puts that server's key back in the key file, so Raycast keeps working. It also gives the backend a PWD when the Finder gave it none, since whittle needs one.
 - `config/config.exs`: the app's name, the dev port and the window's size.
 - `ampoule.toml`: what the packed backend may do: use your home, run `whittle` and `/usr/bin/open`.
-- `src-tauri/`: the window. `src/main.rs` came from ex_tauri's template, with one change: it adds `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin` to the backend's PATH, since an app opened from the Finder gets only the system's.
+- `src-tauri/`: the window. `src/main.rs` came from ex_tauri's template, trimmed to what this app uses: no Windows, Burrito, tray, notifications or launch token. It adds `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin` to the backend's PATH, since an app opened from the Finder gets only the system's.
 
 The icons in `src-tauri/icons` come from Whittle's `site/assets/brand/app-icon.svg`, drawn at 824 pixels with rounded corners on a 1024 pixel canvas, as macOS icons are:
 

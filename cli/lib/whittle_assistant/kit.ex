@@ -251,8 +251,6 @@ defmodule WhittleAssistant.Kit do
   @depth 24
   @string 4_000
 
-  def components, do: @components
-
   @doc "The catalog, as `whittle-assistant widget components --json` prints it."
   def catalog do
     for {name, c} <- Enum.sort(@components) do
@@ -362,9 +360,7 @@ defmodule WhittleAssistant.Kit do
 
     with :ok <- walk(nodes, "view", 0),
          :ok <- within(count(nodes)),
-         :ok <- if(Keyword.get(opts, :result, true), do: has_result(nodes), else: :ok) do
-      :ok
-    end
+         do: if(Keyword.get(opts, :result, true), do: has_result(nodes), else: :ok)
   end
 
   defp within(n) when n > @nodes, do: {:error, "The view has #{n} parts; keep it under #{@nodes}."}

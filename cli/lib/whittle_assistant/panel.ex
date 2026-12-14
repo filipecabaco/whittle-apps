@@ -53,17 +53,18 @@ defmodule WhittleAssistant.Panel do
   def size(_), do: :error
 
   @doc "How many columns and rows a size takes."
-  def span(size) do
-    [c, r] = size |> String.split("x") |> Enum.map(&String.to_integer/1)
-    {c, r}
-  end
+  def span(size), do: size |> String.split("x") |> Enum.map(&String.to_integer/1) |> List.to_tuple()
 
   def path, do: Path.join(WhittleAssistant.home(), "panel.json")
 
   @doc "Every panel, in order, each with the widgets on it. A widget on no panel is on the first."
-  def all do
+  def all, do: all(Widgets.list())
+
+  # The widgets' files are read once for each call that needs them: a page shows
+  # a panel, its widgets and the list of panels from the same read.
+  defp all(widgets) do
     panels = stored()
-    names = Enum.map(Widgets.list(), & &1["name"])
+    names = Enum.map(widgets, & &1["name"])
     placed = panels |> Enum.flat_map(& &1["widgets"]) |> MapSet.new()
     loose = Enum.reject(names, &MapSet.member?(placed, &1))
     known = MapSet.new(names)
@@ -74,16 +75,17 @@ defmodule WhittleAssistant.Panel do
   end
 
   @doc "The panels, for a list: id, name and how many widgets show on each."
-  def list do
-    for p <- all(), do: %{"id" => p["id"], "name" => p["name"], "count" => length(p["widgets"] -- p["hidden"])}
-  end
+  def list, do: listed(all())
+
+  defp listed(panels), do: for(p <- panels, do: %{"id" => p["id"], "name" => p["name"], "count" => length(p["widgets"] -- p["hidden"])})
 
   @doc "One panel, by its id. With no id, the first."
-  def get(id \\ nil)
-  def get(nil), do: {:ok, hd(all())}
+  def get(id \\ nil), do: pick(all(), id)
 
-  def get(id) do
-    case Enum.find(all(), &(&1["id"] == id)) do
+  defp pick(panels, nil), do: {:ok, hd(panels)}
+
+  defp pick(panels, id) do
+    case Enum.find(panels, &(&1["id"] == id)) do
       nil -> {:error, "There's no panel called #{inspect(id)}. See them: whittle-assistant panel"}
       panel -> {:ok, panel}
     end
@@ -94,23 +96,60 @@ defmodule WhittleAssistant.Panel do
   out unless `hidden: true`, when they come last with `"hidden" => true`.
   """
   def layout(id \\ nil, opts \\ []) do
-    case get(id) do
-      {:ok, panel} ->
-        by_name = Map.new(Widgets.list(), &{&1["name"], &1})
-        widgets = Enum.flat_map(panel["widgets"], &List.wrap(by_name[&1]))
-        {shown, hidden} = Enum.split_with(widgets, &(&1["name"] not in panel["hidden"]))
+    widgets = Widgets.list()
 
-        sized = fn w, h ->
-          size = panel["sizes"][w["name"]] || "3x1"
-          {c, r} = span(size)
-          Map.merge(w, %{"size" => size, "columns" => c, "rows" => r, "hidden" => h})
-        end
-
-        Enum.map(shown, &sized.(&1, false)) ++ if(opts[:hidden], do: Enum.map(hidden, &sized.(&1, true)), else: [])
-
-      _ ->
-        []
+    case pick(all(widgets), id) do
+      {:ok, panel} -> laid(panel, widgets, opts[:hidden])
+      _ -> []
     end
+  end
+
+  @doc """
+  A panel as a page draws it, from one read of the files: `"panel"` (its id and
+  name), `"widgets"` (its layout, hidden ones too), `"panels"` (`list/0`) and
+  `"sizes"`. With no id, the first.
+  """
+  def board(id \\ nil) do
+    widgets = Widgets.list()
+    panels = all(widgets)
+
+    with {:ok, panel} <- pick(panels, id) do
+      {:ok,
+       %{
+         "panel" => Map.take(panel, ~w(id name)),
+         "widgets" => laid(panel, widgets, true),
+         "panels" => listed(panels),
+         "sizes" => sizes()
+       }}
+    end
+  end
+
+  @doc """
+  Every widget on every panel, panel by panel, in order, each as `layout/2`
+  gives it with hidden ones, and with its `"panel"` and `"panel_name"`. With an
+  id, only that panel's.
+  """
+  def placed(only \\ nil) do
+    widgets = Widgets.list()
+
+    for p <- all(widgets),
+        only in [nil, p["id"]],
+        w <- laid(p, widgets, true),
+        do: Map.merge(w, %{"panel" => p["id"], "panel_name" => p["name"]})
+  end
+
+  defp laid(panel, widgets, hidden?) do
+    by_name = Map.new(widgets, &{&1["name"], &1})
+    on = Enum.flat_map(panel["widgets"], &List.wrap(by_name[&1]))
+    {shown, hidden} = Enum.split_with(on, &(&1["name"] not in panel["hidden"]))
+
+    sized = fn w, h ->
+      size = panel["sizes"][w["name"]] || "3x1"
+      {c, r} = span(size)
+      Map.merge(w, %{"size" => size, "columns" => c, "rows" => r, "hidden" => h})
+    end
+
+    Enum.map(shown, &sized.(&1, false)) ++ if(hidden?, do: Enum.map(hidden, &sized.(&1, true)), else: [])
   end
 
   @doc "A new panel, last, named `name`. Its id comes from the name."
@@ -310,20 +349,17 @@ defmodule WhittleAssistant.Panel do
 
   defp sizes(%{} = given, now, on) do
     Enum.reduce_while(given, {:ok, now}, fn {name, size}, {:ok, acc} ->
-      cond do
-        not MapSet.member?(on, name) ->
+      case {MapSet.member?(on, name), size(size)} do
+        {false, _} ->
           {:halt, {:error, "There's no widget called #{inspect(name)} on this panel."}}
 
-        true ->
-          case size(size) do
-            {:ok, size} ->
-              {:cont, {:ok, Map.put(acc, name, size)}}
+        {true, {:ok, size}} ->
+          {:cont, {:ok, Map.put(acc, name, size)}}
 
-            :error ->
-              {:halt,
-               {:error,
-                "A size is columns x rows, such as 3x2 (1 to #{@columns} columns, 1 to #{@rows} rows), or one of: #{Enum.map_join(@named, ", ", &elem(&1, 0))}."}}
-          end
+        {true, :error} ->
+          {:halt,
+           {:error,
+            "A size is columns x rows, such as 3x2 (1 to #{@columns} columns, 1 to #{@rows} rows), or one of: #{Enum.map_join(@named, ", ", &elem(&1, 0))}."}}
       end
     end)
   end
@@ -333,11 +369,5 @@ defmodule WhittleAssistant.Panel do
   defp strings(list) when is_list(list), do: Enum.filter(list, &is_binary/1)
   defp strings(_), do: []
 
-  defp write!(panels) do
-    File.mkdir_p!(WhittleAssistant.home())
-    draft = path() <> ".#{System.unique_integer([:positive])}"
-    File.write!(draft, JSON.encode!(%{"panels" => panels}))
-    File.chmod!(draft, 0o600)
-    File.rename!(draft, path())
-  end
+  defp write!(panels), do: WhittleAssistant.write!(path(), JSON.encode!(%{"panels" => panels}))
 end

@@ -172,6 +172,47 @@ defmodule WhittleAssistantTest do
       assert args == ["run", "--json", "--model", "leak-guard", "--file", "pasted.txt", "--", "hide private things"]
       assert File.ls!(Path.join(Widgets.home(), "tmp")) == []
     end
+
+    test "pasted text is readable only by this user while whittle reads it" do
+      {:ok, app} = made("hide private things")
+      test = self()
+
+      Application.put_env(:whittle_assistant, :exec, fn _args, folder ->
+        send(test, {:modes, File.stat!(folder).mode, File.stat!(Path.join(folder, "pasted.txt")).mode})
+        {~s({"status":"done","answer":"ok"}), 0}
+      end)
+
+      Widgets.run(app, %{"text" => "my password is hunter2"})
+      assert_received {:modes, folder, file}
+      assert Bitwise.band(folder, 0o777) == 0o700
+      assert Bitwise.band(file, 0o777) == 0o600
+    end
+
+    test "while a board asks, asking it again waits for that answer; agreeing to a change is never shared" do
+      {:ok, app} = made("which docker containers are running")
+      test = self()
+
+      Application.put_env(:whittle_assistant, :exec, fn args, _ ->
+        send(test, {:whittle, args, %{}})
+        Process.sleep(200)
+        {~s({"status":"done","model":"docker","output":"web"}), 0}
+      end)
+
+      {:ok, once} = WhittleAssistant.Once.start_link()
+      at_once = fn params -> 1..3 |> Enum.map(fn _ -> Task.async(fn -> Widgets.run(app, params) end) end) |> Task.await_many() end
+
+      assert [{:ok, %{"output" => "web"}} = same, same, same] = at_once.(%{})
+      assert_received {:whittle, _, _}
+      refute_received {:whittle, _, _}
+
+      # Once it has answered, the next asks again.
+      assert {:ok, _} = Widgets.run(app)
+      assert_received {:whittle, _, _}
+
+      at_once.(%{"yes" => true})
+      for _ <- 1..3, do: assert_received({:whittle, _, _})
+      GenServer.stop(once)
+    end
   end
 
   describe "server" do
@@ -290,6 +331,32 @@ defmodule WhittleAssistantTest do
 
       {:ok, _} = Widgets.remove("emo")
       assert %{"panels" => [%{"widgets" => ["docker"], "hidden" => []}]} = Panel.path() |> File.read!() |> JSON.decode!()
+    end
+
+    test "a page's panel, its widgets and the list of panels are what each call gives, from one read" do
+      {:ok, _} = made("an emoji for a word", name: "emo")
+      {:ok, _} = made("which docker containers are running", name: "docker")
+      {:ok, _} = Panel.add("Work")
+      {:ok, _} = Panel.place("docker", "work")
+      {:ok, _} = Panel.put("work", %{"hidden" => ["docker"]})
+
+      assert {:ok, board} = Panel.board("work")
+
+      assert board == %{
+               "panel" => %{"id" => "work", "name" => "Work"},
+               "widgets" => Panel.layout("work", hidden: true),
+               "panels" => Panel.list(),
+               "sizes" => Panel.sizes()
+             }
+
+      assert {:ok, %{"panel" => %{"id" => "main"}, "widgets" => [%{"name" => "emo"}]}} = Panel.board()
+      assert Panel.board("nope") == Panel.get("nope")
+
+      everywhere =
+        for p <- Panel.list(), w <- Panel.layout(p["id"], hidden: true), do: Map.merge(w, %{"panel" => p["id"], "panel_name" => p["name"]})
+
+      assert Panel.placed() == everywhere
+      assert [%{"name" => "docker", "panel" => "work", "panel_name" => "Work", "hidden" => true}] = Panel.placed("work")
     end
 
     test "the panel from before names is read as the first" do
@@ -567,6 +634,35 @@ defmodule WhittleAssistantTest do
       chat = api(:get, "/chat", nil)
       assert chat.status == 200
       assert chat.resp_body =~ ~s(id="view-panel" class="a-view" aria-labelledby="panel-title" hidden)
+    end
+
+    test "another site can't have the chat ask something: the question is dropped" do
+      ask = fn site ->
+        conn(:get, "/chat?ask=make+a+widget+that+shows+my+mail&panel=main")
+        |> Map.merge(%{host: "127.0.0.1", port: 4749})
+        |> then(&if(site, do: put_req_header(&1, "sec-fetch-site", site), else: &1))
+        |> Server.call(Server.init([]))
+      end
+
+      for site <- ["cross-site", "same-site"] do
+        away = ask.(site)
+        assert away.status == 303
+        assert get_resp_header(away, "location") == ["/chat?panel=main"]
+      end
+
+      # Opened from Raycast, the app or the address bar, it asks.
+      for site <- ["none", "same-origin", nil], do: assert(ask.(site).status == 200)
+      refute_received {:whittle, _, _}
+    end
+
+    test "no inline script runs but the theme's" do
+      page = api(:get, "/", nil)
+      [csp] = get_resp_header(page, "content-security-policy")
+      [script_src] = Regex.run(~r/script-src [^;]*/, csp)
+      refute script_src =~ "unsafe-inline"
+
+      [inline] = Regex.run(~r{<script>(.*?)</script>}s, page.resp_body, capture: :all_but_first)
+      assert script_src =~ "'sha256-#{Base.encode64(:crypto.hash(:sha256, inline))}'"
     end
 
     test "a busy port is skipped without stopping the caller, and the key file is only 4749's" do

@@ -99,16 +99,10 @@ defmodule WhittleAssistant.Ops do
       first = Panel.list() |> Enum.reject(&(&1["id"] == p["id"])) |> List.first()
 
       moved =
-        cond do
-          first == nil ->
-            ""
-
-          p["widgets"] == [] ->
-            ""
-
-          true ->
-            " Its #{count(length(p["widgets"]), "widget")} #{if length(p["widgets"]) == 1, do: "moves", else: "move"} to #{first["name"]}."
-        end
+        if first && p["widgets"] != [],
+          do:
+            " Its #{count(length(p["widgets"]), "widget")} #{if length(p["widgets"]) == 1, do: "moves", else: "move"} to #{first["name"]}.",
+          else: ""
 
       {:ok,
        %{
@@ -173,18 +167,7 @@ defmodule WhittleAssistant.Ops do
 
   defp run(%{"do" => "make", "request" => request} = action, panel) when is_binary(request) do
     with {:ok, on} <- if(action["panel"], do: panel_named(action["panel"]), else: Panel.get(panel)),
-         {:ok, widget} <- Widgets.make(request, unique: true),
-         {:ok, _} <- Panel.place(widget["name"], on["id"]) do
-      note = if widget["note"], do: " It can't run yet: #{widget["note"]}", else: ""
-
-      {:ok,
-       %{
-         "kind" => "widget",
-         "widget" => widget,
-         "panel" => on["id"],
-         "text" => "Made #{widget["name"]}, asking #{widget["model"]}. It's on #{on["name"]}.#{note}"
-       }}
-    end
+         do: WhittleAssistant.Chat.make_on(request, on)
   end
 
   defp run(%{"do" => "remove"} = action, panel) do
@@ -277,12 +260,7 @@ defmodule WhittleAssistant.Ops do
   def widget_named(said, panel) when is_binary(said) do
     widgets = Widgets.list()
 
-    here =
-      case Panel.get(panel),
-        do: (
-          {:ok, p} -> p["widgets"]
-          _ -> []
-        )
+    here = with {:ok, p} <- Panel.get(panel), do: p["widgets"], else: (_ -> [])
 
     key = norm(said)
     s = slug(said)

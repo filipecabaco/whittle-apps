@@ -24,7 +24,6 @@ defmodule WhittleAssistant.Server do
   @header "x-assistant-key"
 
   def port, do: @port
-  def header, do: @header
 
   plug(:guard)
   plug(:match)
@@ -54,6 +53,8 @@ defmodule WhittleAssistant.Server do
         {:error, :in_use}
 
       [{_, pid} | _] ->
+        # Linked as the listeners are: it goes when the caller does.
+        {:ok, _} = WhittleAssistant.Once.start_link()
         if List.keymember?(started, @port, 0), do: write_key(key)
         if idle, do: spawn_link(fn -> watch(idle * 60_000) end)
         {:ok, pid}
@@ -91,7 +92,11 @@ defmodule WhittleAssistant.Server do
     File.mkdir_p(WhittleAssistant.home())
     draft = key_file() <> ".#{System.unique_integer([:positive])}"
 
-    with :ok <- File.write(draft, key), :ok <- File.chmod(draft, 0o600), do: File.rename(draft, key_file())
+    # Made empty and closed to others before the key goes in, so no one can open it in between.
+    with :ok <- File.write(draft, ""),
+         :ok <- File.chmod(draft, 0o600),
+         :ok <- File.write(draft, key),
+         do: File.rename(draft, key_file())
   end
 
   @doc "Whether the assistant is already serving on the port."
@@ -128,9 +133,16 @@ defmodule WhittleAssistant.Server do
     assistant(conn, id, "panel")
   end
 
-  # The same page, open on the chat.
+  # The same page, open on the chat. With ?ask=… the page sends that question as
+  # soon as it loads, so a link from another site (or another port here) loses
+  # the question: otherwise any page could have the chat ask what it chose.
   get "/chat" do
-    assistant(conn, conn.query_params["panel"], "chat")
+    if conn.query_params["ask"] && get_req_header(conn, "sec-fetch-site") in [["cross-site"], ["same-site"]] do
+      query = URI.encode_query(Map.delete(conn.query_params, "ask"))
+      conn |> put_resp_header("location", if(query == "", do: "/chat", else: "/chat?" <> query)) |> send_resp(303, "")
+    else
+      assistant(conn, conn.query_params["panel"], "chat")
+    end
   end
 
   get "/kit" do
@@ -138,17 +150,9 @@ defmodule WhittleAssistant.Server do
   end
 
   # The kit is part of the binary; nothing on a page comes from anywhere else.
-  get "/kit.css" do
-    conn |> put_resp_content_type("text/css") |> put_resp_header("cache-control", "no-cache") |> send_resp(200, Page.css())
-  end
-
-  get "/kit.js" do
-    conn |> put_resp_content_type("text/javascript") |> put_resp_header("cache-control", "no-cache") |> send_resp(200, Page.js())
-  end
-
-  get "/assistant.js" do
-    conn |> put_resp_content_type("text/javascript") |> put_resp_header("cache-control", "no-cache") |> send_resp(200, Page.assistant_js())
-  end
+  get("/kit.css", do: asset(conn, "text/css", Page.css(), Page.version(:css)))
+  get("/kit.js", do: asset(conn, "text/javascript", Page.js(), Page.version(:js)))
+  get("/assistant.js", do: asset(conn, "text/javascript", Page.assistant_js(), Page.version(:assistant_js)))
 
   get "/w/:name" do
     case Widgets.get(name) do
@@ -204,10 +208,7 @@ defmodule WhittleAssistant.Server do
   # Every widget on every panel, each with its panel, for Raycast: panel by panel, in order.
   get "/api/panel" do
     keyed(conn, fn ->
-      widgets =
-        for p <- Panel.list(), w <- Panel.layout(p["id"], hidden: true), do: Map.merge(w, %{"panel" => p["id"], "panel_name" => p["name"]})
-
-      {:ok, %{"widgets" => widgets, "panels" => Panel.list(), "sizes" => Panel.sizes()}}
+      {:ok, %{"widgets" => Panel.placed(), "panels" => Panel.list(), "sizes" => Panel.sizes()}}
     end)
   end
 
@@ -294,7 +295,7 @@ defmodule WhittleAssistant.Server do
         |> put_resp_header("referrer-policy", "no-referrer")
         |> put_resp_header(
           "content-security-policy",
-          "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+          "default-src 'self'; script-src 'self' #{Page.early_hash()}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
         )
     end
   end
@@ -316,23 +317,25 @@ defmodule WhittleAssistant.Server do
   defp key, do: :persistent_term.get({__MODULE__, :key})
 
   # A panel as the page draws it: which it is, its widgets, and the others.
-  defp board(id) do
-    with {:ok, panel} <- Panel.get(id) do
-      {:ok,
-       %{
-         "panel" => Map.take(panel, ~w(id name)),
-         "widgets" => Panel.layout(panel["id"], hidden: true),
-         "panels" => Panel.list(),
-         "sizes" => Panel.sizes()
-       }}
-    end
-  end
+  defp board(id), do: Panel.board(id)
 
   defp assistant(conn, id, view) do
     case board(id) do
       {:ok, board} -> html(conn, Page.assistant(board, key(), view))
       {:error, why} -> html(conn, 404, Page.missing(why))
     end
+  end
+
+  # Asked for at its version, as the pages ask, a file is kept: a new version has
+  # a new address. Otherwise it's checked each time, and unchanged is a 304.
+  defp asset(conn, type, body, version) do
+    etag = ~s("#{version}")
+    cache = if conn.query_params["v"] == version, do: "public, max-age=31536000, immutable", else: "no-cache"
+    conn = conn |> put_resp_content_type(type) |> put_resp_header("cache-control", cache) |> put_resp_header("etag", etag)
+
+    if etag in (conn |> get_req_header("if-none-match") |> Enum.flat_map(&String.split(&1, ~r/\s*,\s*/))),
+      do: send_resp(conn, 304, ""),
+      else: send_resp(conn, 200, body)
   end
 
   defp html(conn, status \\ 200, body), do: conn |> put_resp_content_type("text/html") |> send_resp(status, body)

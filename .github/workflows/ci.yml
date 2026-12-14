@@ -58,7 +58,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The token that can write releases isn't left in .git/config, where the
+      # dependencies compiled below could read it. gh gets it as GH_TOKEN, in its step only.
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # Erlang, Elixir and Ampoule, from mise.toml.
       - uses: jdx/mise-action@v5
@@ -103,8 +107,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      # node24, checked for v7 on 2026-12-13.
+      # node24, checked for v7 on 2026-12-13. As in release, the token stays out of .git/config.
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # Erlang, Elixir, Rust and Ampoule, from app/mise.toml. node24, checked for v5 on 2026-12-13.
       - uses: jdx/mise-action@v5

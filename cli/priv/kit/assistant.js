@@ -4,12 +4,8 @@
   "use strict";
 
   const $ = (id) => document.getElementById(id);
-  const el = (tag, cls, text) => {
-    const n = document.createElement(tag);
-    if (cls) n.className = cls;
-    if (text != null) n.textContent = String(text);
-    return n;
-  };
+  // kit.js runs first: both are deferred, and it comes earlier on the page.
+  const { el } = WhittleKit;
   const button = (label, cls, onclick, extra = {}) => {
     const b = el("button", `k-button ${cls || ""}`, label);
     b.type = "button";
@@ -25,6 +21,10 @@
   let editing = false;
   let view = "panel";
   const mounted = new Map();
+  // Each board's last answer, so drawing a panel again (editing it, coming back to
+  // it) shows that answer and asks again only when it's due, not every board at once.
+  const answers = new Map();
+  const asks = (w) => `${w.model}\n${w.request}`;
   const LAST = "whittle-assistant-panel";
   const at = (id) => `/p/${encodeURIComponent(id)}`;
 
@@ -87,6 +87,9 @@
     if (board.sizes) sizes = board.sizes;
     try { localStorage.setItem(LAST, panel.id); } catch {}
   }
+
+  // Takes a panel from the API and draws it, with the rail.
+  function show(board) { take(board); drawPanel(); drawRail(); }
 
   // The rail: the chat, then every panel, the one shown marked.
   function drawRail() {
@@ -216,7 +219,23 @@
 
     const body = el("div", "k-root a-widget-body");
     n.append(body);
-    if (!w.hidden) mounted.set(w.name, WhittleKit.mount(body, w.view, { app: w, key, url: `/api/widgets/${encodeURIComponent(w.name)}/run` }));
+    if (!w.hidden) {
+      const last = answers.get(w.name);
+      const kept = last && last.asks === asks(w) ? last : {};
+      mounted.set(w.name, WhittleKit.mount(body, w.view, {
+        app: w,
+        key,
+        url: `/api/widgets/${encodeURIComponent(w.name)}/run`,
+        result: kept.result,
+        updated: kept.updated,
+        ran: kept.ran,
+        // Only an answer: an error is tried again, and a question waits for the person on the page.
+        done: (result, updated) => {
+          if (["error", "ask", "choose"].includes(result.status)) answers.delete(w.name);
+          else answers.set(w.name, { asks: asks(w), result, updated, ran: Date.now() });
+        },
+      }));
+    }
     else body.append(el("p", "k-meta", "Hidden here. Show it to put it back."));
 
     if (editing) {
@@ -375,9 +394,7 @@
 
   async function save(change, focusName) {
     try {
-      take(await api("PUT", `/api/panels/${encodeURIComponent(panel.id)}`, change));
-      drawPanel();
-      drawRail();
+      show(await api("PUT", `/api/panels/${encodeURIComponent(panel.id)}`, change));
       // Keep the keyboard where it was: on the same widget's tools.
       if (focusName) document.querySelector(`.a-widget[data-name="${CSS.escape(focusName)}"] .a-tools .k-button:not(:disabled)`)?.focus();
     } catch (error) {
@@ -386,9 +403,7 @@
   }
 
   async function reload(highlight) {
-    take(await api("GET", `/api/panels/${encodeURIComponent(panel.id)}`));
-    drawPanel();
-    drawRail();
+    show(await api("GET", `/api/panels/${encodeURIComponent(panel.id)}`));
     if (highlight) mark(highlight);
   }
 
@@ -578,10 +593,8 @@
     const page = JSON.parse(data.textContent).assistant;
     if (!page) return;
     key = page.key;
-    take(page);
     view = $("view-chat").hidden ? "panel" : "chat";
-    drawPanel();
-    drawRail();
+    show(page);
     restore();
 
     // Opened on the chat, it pins to the panel last looked at.
@@ -589,7 +602,7 @@
       let last;
       try { last = localStorage.getItem(LAST); } catch {}
       if (last && last !== panel.id && panels.some((p) => p.id === last))
-        api("GET", `/api/panels/${encodeURIComponent(last)}`).then((b) => { take(b); drawPanel(); drawRail(); refreshPins(); }).catch(() => {});
+        api("GET", `/api/panels/${encodeURIComponent(last)}`).then((b) => { show(b); refreshPins(); }).catch(() => {});
     }
 
     document.querySelector(".a-rail").addEventListener("click", (e) => {

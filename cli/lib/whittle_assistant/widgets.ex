@@ -16,7 +16,7 @@ defmodule WhittleAssistant.Widgets do
   (`WhittleAssistant.Design`); `plain: true` keeps the block's own look.
   """
 
-  alias WhittleAssistant.{Design, Kit, Large, Route, Whittle}
+  alias WhittleAssistant.{Design, Kit, Large, Once, Route, Whittle}
 
   @blocks ~w(board ask paste)
   @name ~r/^[a-z0-9][a-z0-9-]{0,39}$/
@@ -59,20 +59,13 @@ defmodule WhittleAssistant.Widgets do
         "made" => Date.to_iso8601(Date.utc_today())
       }
 
-      app = if opts[:view], do: Map.put(app, "view", opts[:view]), else: designed(app, opts[:plain])
-      File.mkdir_p!(home())
-      write!(path(name), JSON.encode!(app))
-      {:ok, app}
+      save(if opts[:view], do: Map.put(app, "view", opts[:view]), else: designed(app, opts[:plain]))
     end
   end
 
   @doc "Designs a board's page again, from what its model answers now."
   def design(name) do
-    with {:ok, app} <- get(name) do
-      app = designed(Map.delete(app, "designed"), false)
-      write!(path(app["name"]), JSON.encode!(app))
-      {:ok, app}
-    end
+    with {:ok, app} <- get(name), do: save(designed(Map.delete(app, "designed"), false))
   end
 
   # A board asks once, as its page would, and its page is designed from the
@@ -96,9 +89,7 @@ defmodule WhittleAssistant.Widgets do
     with {:ok, app} <- get(name),
          :ok <- if(app["block"] == "board", do: :ok, else: {:error, "#{app["title"]} runs when someone asks it, not on its own."}),
          {:ok, seconds} <- seconds(seconds) do
-      app = app |> Map.put("every", seconds) |> Map.update("view", nil, &badged(&1, Design.every(seconds)))
-      write!(path(app["name"]), JSON.encode!(app))
-      {:ok, app}
+      save(app |> Map.put("every", seconds) |> Map.update("view", nil, &badged(&1, Design.every(seconds))))
     end
   end
 
@@ -125,11 +116,7 @@ defmodule WhittleAssistant.Widgets do
 
   @doc "Gives an app a new look: a tree of the kit's components, checked first."
   def put_view(name, view) do
-    with {:ok, app} <- get(name), :ok <- Kit.check(view) do
-      app = Map.put(app, "view", view)
-      write!(path(app["name"]), JSON.encode!(app))
-      {:ok, app}
-    end
+    with {:ok, app} <- get(name), :ok <- Kit.check(view), do: save(Map.put(app, "view", view))
   end
 
   def list do
@@ -171,17 +158,23 @@ defmodule WhittleAssistant.Widgets do
     else
       prompt = if typed == "", do: app["request"], else: "#{app["request"]}\n\n#{typed}"
 
-      with {:ok, answer} <- Large.ask(prompt), do: {:ok, %{"model" => "large", "answer" => answer}}
+      ask = fn -> with {:ok, answer} <- Large.ask(prompt), do: {:ok, %{"model" => "large", "answer" => answer}} end
+      # Only a board asks with nothing typed, the same each time.
+      if typed == "", do: Once.run({:large, prompt}, ask), else: ask.()
     end
   end
 
   def run(app, params) do
     with {:ok, request} <- request(app, params), {:ok, settle} <- settle(params["settle"]) do
-      args = ["run", "--json", "--model", app["model"]] ++ settle ++ if(params["yes"] == true, do: ["--yes"], else: [])
+      yes = params["yes"] == true
+      args = ["run", "--json", "--model", app["model"]] ++ settle ++ if(yes, do: ["--yes"], else: [])
+      asked = args ++ ["--", request]
 
       case app["block"] do
         "paste" -> pasted(args, request, params["text"])
-        _ -> Whittle.run(args ++ ["--", request])
+        # A board asks the same each time: while one asks it, another waits for that answer.
+        "board" when not yes -> Once.run({:whittle, asked}, fn -> Whittle.run(asked) end)
+        _ -> Whittle.run(asked)
       end
     end
   end
@@ -232,7 +225,9 @@ defmodule WhittleAssistant.Widgets do
         File.mkdir_p!(folder)
 
         try do
-          File.write!(Path.join(folder, "pasted.txt"), text)
+          # Pasted text is often private: only this user can open the folder or the file.
+          File.chmod!(folder, 0o700)
+          WhittleAssistant.write!(Path.join(folder, "pasted.txt"), text)
           Whittle.run(args ++ ["--file", "pasted.txt", "--", question], folder: folder)
         after
           File.rm_rf(folder)
@@ -346,11 +341,8 @@ defmodule WhittleAssistant.Widgets do
     end
   end
 
-  # Written whole or not at all, readable only by this user.
-  defp write!(file, body) do
-    draft = file <> ".#{System.unique_integer([:positive])}"
-    File.write!(draft, body)
-    File.chmod!(draft, 0o600)
-    File.rename!(draft, file)
+  defp save(app) do
+    WhittleAssistant.write!(path(app["name"]), JSON.encode!(app))
+    {:ok, app}
   end
 end

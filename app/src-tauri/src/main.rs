@@ -1,22 +1,21 @@
-// Prevents additional console window on Windows in release, DO NOT REMOVE!!
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// The Mac app's window. It came from ex_tauri's template; the parts this app
+// doesn't use (Windows, Burrito, the tray, notifications, desktop commands from
+// the backend, the launch token) are left out.
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::Manager;
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
-use tauri::Manager;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 
-use std::io::Write;
+use std::collections::HashMap;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::mpsc;
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 const APP_NAME: &str = "Whittle Assistant";
+const SIDECAR: &str = "whittle_assistant_app";
 
-// Flipped to false when the app is quitting. The channel threads stop sending
-// heartbeats once this is false, which lets the sidecar detect heartbeat loss
-// and shut itself down gracefully — the only graceful path on Windows, where
-// there is no SIGTERM to deliver.
+// Flipped to false when the app is quitting. The heartbeat stops with it.
 static HEARTBEAT_ACTIVE: AtomicBool = AtomicBool::new(true);
 
 // Set once the window has been pointed at a backend that answered. Before that
@@ -38,18 +37,7 @@ static RESTARTS: AtomicU32 = AtomicU32::new(0);
 static QUIT_STARTED: AtomicBool = AtomicBool::new(false);
 static EXIT_READY: AtomicBool = AtomicBool::new(false);
 
-// Outbound side of the sidecar channel: heartbeats, replies, and native
-// events (menu/tray clicks) are queued here and written by the writer thread.
-static CHANNEL_TX: Mutex<Option<mpsc::Sender<String>>> = Mutex::new(None);
-
-// One secret for the life of the app, so a restarted backend still accepts the
-// session cookies the window already holds.
-static SECRET_KEY_BASE: OnceLock<String> = OnceLock::new();
-
-// What only the window and the backend know (ExTauri.Token): anything else on the
-// machine can reach the backend's loopback port too. One for the life of the app,
-// like the secret above, so a restarted backend still accepts the window's cookie.
-static TOKEN: OnceLock<String> = OnceLock::new();
+static SIDECAR_PROCESS: Mutex<Option<SidecarProcess>> = Mutex::new(None);
 
 const MAX_RESTARTS: u32 = 3;
 // A backend that stayed up this long before dying gets a fresh set of restarts.
@@ -58,20 +46,15 @@ const STABLE_UPTIME: Duration = Duration::from_secs(60);
 const STARTUP_DEADLINE: Duration = Duration::from_secs(120);
 const QUIT_GRACE: Duration = Duration::from_secs(5);
 const HEARTBEAT_INTERVAL: Duration = Duration::from_millis(100);
+// How often the startup wait tries the port. The window shows the assistant this
+// soon after the backend listens; a refused connect on 127.0.0.1 costs microseconds.
+const STARTUP_POLL: Duration = Duration::from_millis(20);
 // A heartbeat gap this much longer than the tick is reported. Half the
 // ShutdownManager's 1500ms timeout, so a stall is on record before it matters.
 const HEARTBEAT_LATE: Duration = Duration::from_millis(750);
 
-// The quit item's id is namespaced, and so are the tray's: every menu click in
-// the app, tray included, reaches the one on_menu_event handler below, and an
-// app whose tray had an item called "quit" (or "quit_session") used to quit.
+// Namespaced, so no other menu item can be mistaken for it.
 const QUIT_ID: &str = "ex_tauri:quit";
-const TRAY_ID: &str = "ex_tauri_tray";
-const TRAY_ITEM_PREFIX: &str = "ex_tauri_tray:";
-
-struct AppState {
-    sidecar: Mutex<Option<SidecarProcess>>,
-}
 
 struct SidecarProcess {
     child: Option<CommandChild>,
@@ -85,21 +68,6 @@ impl Drop for SidecarProcess {
             let _ = child.kill();
         }
     }
-}
-
-fn send_channel_message(message: String) {
-    if let Ok(guard) = CHANNEL_TX.lock() {
-        if let Some(tx) = guard.as_ref() {
-            let _ = tx.send(message);
-        }
-    }
-}
-
-// Forwards a native event (menu click, tray click, errors) to the Elixir
-// sidecar, where ExTauri.Desktop delivers it to subscribed processes.
-fn send_channel_event(name: &str, payload: serde_json::Value) {
-    let message = serde_json::json!({"type": "event", "name": name, "payload": payload});
-    send_channel_message(message.to_string());
 }
 
 fn main() {
@@ -128,10 +96,6 @@ fn main() {
                 .timezone_strategy(tauri_plugin_log::TimezoneStrategy::UseLocal)
                 .build(),
         )
-        .plugin(tauri_plugin_notification::init())
-        .manage(AppState {
-            sidecar: Mutex::new(None),
-        })
         // Tauri v2 installs no default macOS menu, so Cmd+Q is unbound. A *custom*
         // Quit item (not the predefined one, which terminates natively and bypasses
         // on_menu_event) routes Cmd+Q through quit() so the backend is stopped
@@ -170,27 +134,17 @@ fn main() {
                     return;
                 }
                 BACKEND_READY.store(true, Ordering::SeqCst);
-                start_channel(handle.clone());
+                start_heartbeat();
             });
             Ok(())
         })
         .on_menu_event(|app, event| {
-            let id = event.id().as_ref();
-
-            if id == QUIT_ID {
+            if event.id().as_ref() == QUIT_ID {
                 quit(app);
-                return;
-            }
-
-            // Server-side code reacts to both (see ExTauri.Desktop.subscribe/0).
-            match id.strip_prefix(TRAY_ITEM_PREFIX) {
-                Some(tray_id) => send_channel_event("tray_menu_click", serde_json::json!({"id": tray_id})),
-                None => send_channel_event("menu_click", serde_json::json!({"id": id})),
             }
         })
         .on_window_event(|window, event| {
-            // Closing the main window quits the app; secondary windows
-            // (ExTauri.Window.open) close without stopping anything.
+            // Closing the window quits the app.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" {
                     api.prevent_close();
@@ -216,7 +170,7 @@ fn main() {
             // heartbeat socket closing on its own.
             tauri::RunEvent::Exit => {
                 if !EXIT_READY.load(Ordering::SeqCst) {
-                    stop_sidecar(app_handle);
+                    stop_sidecar();
                 }
             }
             // Clicking the Dock icon brings the window back.
@@ -234,10 +188,9 @@ fn show_main_window(app: &tauri::AppHandle) {
     }
 }
 
-// The one way out — the Quit item, closing the main window, ExitRequested, and
-// ExTauri.Desktop.quit/0 all come here. Off the main thread: stopping the
-// backend means waiting for it, and doing that on the UI thread froze the
-// window on every quit.
+// The one way out — the Quit item, closing the window and ExitRequested all
+// come here. Off the main thread: stopping the backend means waiting for it,
+// and doing that on the UI thread froze the window on every quit.
 fn quit(app: &tauri::AppHandle) {
     if QUIT_STARTED.swap(true, Ordering::SeqCst) {
         return;
@@ -249,7 +202,7 @@ fn quit(app: &tauri::AppHandle) {
 
     let app = app.clone();
     std::thread::spawn(move || {
-        stop_sidecar(&app);
+        stop_sidecar();
         EXIT_READY.store(true, Ordering::SeqCst);
         // exit() rather than process::exit: it runs RunEvent::Exit, so plugins
         // clean up after themselves and the webview flushes its storage.
@@ -262,10 +215,8 @@ fn quit(app: &tauri::AppHandle) {
 // never collide with other services. The sidecar receives the choice via the
 // PORT env var and the window navigates to it once the server is up.
 fn resolve_port() -> u16 {
-    if let Ok(value) = std::env::var("EX_TAURI_PORT") {
-        if let Ok(port) = value.parse::<u16>() {
-            return port;
-        }
+    if let Some(port) = std::env::var("EX_TAURI_PORT").ok().and_then(|value| value.parse().ok()) {
+        return port;
     }
 
     std::net::TcpListener::bind(("127.0.0.1", 0))
@@ -274,68 +225,12 @@ fn resolve_port() -> u16 {
         .unwrap_or(4750)
 }
 
-// Phoenix releases sign session cookies with SECRET_KEY_BASE. Respect one if
-// provided; otherwise generate a per-launch secret — sessions reset between
-// launches, which is fine for a local desktop app.
-fn secret_key_base() -> String {
-    std::env::var("SECRET_KEY_BASE").unwrap_or_else(|_| random_secret())
-}
-
-// The window's token: EX_TAURI_TOKEN when set (to drive the backend from a
-// script too), otherwise made now. It never touches the disk.
-fn launch_token() -> String {
-    std::env::var("EX_TAURI_TOKEN").unwrap_or_else(|_| random_secret())
-}
-
-fn random_secret() -> String {
-    #[cfg(unix)]
-    {
-        use std::io::Read;
-        if let Ok(mut file) = std::fs::File::open("/dev/urandom") {
-            let mut buf = [0u8; 48];
-            if file.read_exact(&mut buf).is_ok() {
-                return buf.iter().map(|b| format!("{:02x}", b)).collect();
-            }
-        }
-    }
-
-    // Fallback entropy: hash of time + pid. Weak, but it only guards a local
-    // single-user desktop app.
-    use std::collections::hash_map::DefaultHasher;
-    use std::hash::{Hash, Hasher};
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let mut out = String::new();
-    for round in 0..8u32 {
-        let mut hasher = DefaultHasher::new();
-        (nanos, std::process::id(), round).hash(&mut hasher);
-        out.push_str(&format!("{:016x}", hasher.finish()));
-    }
-    out
-}
-
-// Where this launch's heartbeat channel lives. Per launch, and handed to the
+// Where this launch's heartbeat socket lives. Per launch, and handed to the
 // sidecar in the environment: a path named only for the app let a new window
 // attach to an abandoned backend still listening on it. Short, because a Unix
 // socket path must fit in 104 bytes and macOS's temp dir already takes ~50.
-#[cfg(unix)]
-fn heartbeat_endpoint() -> (&'static str, std::path::PathBuf) {
-    let path = std::env::temp_dir().join(format!("tauri_heartbeat_{}.sock", std::process::id()));
-    ("EX_TAURI_HEARTBEAT_SOCKET", path)
-}
-
-// The BEAM cannot listen on Unix domain sockets on Windows, so the sidecar
-// listens on 127.0.0.1 with an OS-assigned port and publishes the port number
-// in this file (see ExTauri.ShutdownManager).
-#[cfg(windows)]
-fn heartbeat_endpoint() -> (&'static str, std::path::PathBuf) {
-    let path = std::env::temp_dir().join(format!(
-        "tauri_heartbeat_whittle_assistant_{}.port",
-        std::process::id()
-    ));
-    ("EX_TAURI_HEARTBEAT_PORT_FILE", path)
+fn heartbeat_socket() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("tauri_heartbeat_{}.sock", std::process::id()))
 }
 
 // Starts the backend and waits until it answers on `port`, then shows it.
@@ -351,30 +246,17 @@ fn spawn_sidecar(app: &tauri::AppHandle, port: u16) -> Result<(), String> {
         return Err("the app is quitting".to_string());
     }
 
-    // PORT, SECRET_KEY_BASE and EX_TAURI_TOKEN are always injected: every server
-    // needs a port, SECRET_KEY_BASE is a random per-launch secret (inert if
-    // unused), and the token is what ExTauri.Token.Plug lets the window in by. The
-    // remaining pairs come from `config :ex_tauri, :sidecar_env` — the Phoenix
-    // defaults (PHX_SERVER/PHX_HOST) unless overridden for another framework.
-    let secret = SECRET_KEY_BASE.get_or_init(secret_key_base).clone();
-    let mut env: std::collections::HashMap<String, String> = std::collections::HashMap::from([
+    // Who the window is, and where its heartbeat goes. The sidecar's orphan and
+    // live-shell checks ask about this pid rather than their parent.
+    let mut env: HashMap<String, String> = HashMap::from([
         ("PORT".to_string(), port.to_string()),
-        ("SECRET_KEY_BASE".to_string(), secret),
-        ("EX_TAURI_TOKEN".to_string(), TOKEN.get_or_init(launch_token).clone()),
+        ("EX_TAURI_SHELL_PID".to_string(), std::process::id().to_string()),
+        ("EX_TAURI_HEARTBEAT_SOCKET".to_string(), heartbeat_socket().to_string_lossy().into_owned()),
     ]);
 
-    // Who the window is, and where its heartbeat goes. The sidecar's orphan and
-    // live-shell checks ask about this pid rather than their parent, which under
-    // Burrito 1.6 is the launcher, not this process.
-    env.insert("EX_TAURI_SHELL_PID".to_string(), std::process::id().to_string());
-    let (endpoint_var, endpoint) = heartbeat_endpoint();
-    env.insert(endpoint_var.to_string(), endpoint.to_string_lossy().into_owned());
-
-    // Whittle Assistant: not from ex_tauri's template. An app opened from the
-    // Finder gets only the system's PATH, and Ampoule looks up the programs the
-    // backend may run (`whittle`, see ampoule.toml) on it. Add where whittle is
-    // installed (~/.local/bin) and Homebrew's folders.
-    #[cfg(target_os = "macos")]
+    // An app opened from the Finder gets only the system's PATH, and Ampoule
+    // looks up the programs the backend may run (`whittle`, see ampoule.toml)
+    // on it. Add where whittle is installed (~/.local/bin) and Homebrew's folders.
     if let Ok(home) = std::env::var("HOME") {
         let path = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin:/usr/sbin:/sbin".to_string());
         let mut dirs: Vec<String> = path.split(':').map(String::from).collect();
@@ -391,28 +273,19 @@ fn spawn_sidecar(app: &tauri::AppHandle, port: u16) -> Result<(), String> {
     // crashed left no dump anywhere. Put it beside the app's log instead.
     if let Ok(dir) = app.path().app_log_dir() {
         let _ = std::fs::create_dir_all(&dir);
-        env.insert(
-            "ERL_CRASH_DUMP".to_string(),
-            dir.join("erl_crash.dump").to_string_lossy().into_owned(),
-        );
+        env.insert("ERL_CRASH_DUMP".to_string(), dir.join("erl_crash.dump").to_string_lossy().into_owned());
     }
 
-    // `--no-halt`: from Burrito 1.6 the launcher boots the BEAM with
-    // `-s elixir start_cli`, which halts the VM right after boot unless told
-    // not to. Release scripts and the dev shim ignore the argument. An ampoule
-    // sidecar takes a command instead, and a view of the host (see ampoule_args).
-    let args = if sidecar_is_ampoule() {
-        ampoule_args(&mut env)
-    } else {
-        vec!["--no-halt".to_string()]
-    };
+    // A packed sidecar takes a command and a view of the host (see
+    // ampoule_args). The dev shim ignores `--no-halt`, as a release script would.
+    let args = if sidecar_is_ampoule() { ampoule_args(&mut env) } else { vec!["--no-halt".to_string()] };
 
-    // Its own process group, so the final kill takes everything with it: a
-    // Burrito launcher spawns the BEAM as a child, and the BEAM spawns ports.
+    // Its own process group, so the final kill takes everything with it: the
+    // BEAM spawns ports, and the dev shim runs it under mix.
     let command = app
         .shell()
-        .sidecar("whittle_assistant_app")
-        .map_err(|error| format!("the `whittle_assistant_app` sidecar is missing from the app bundle ({})", error))?
+        .sidecar(SIDECAR)
+        .map_err(|error| format!("the `{}` sidecar is missing from the app bundle ({})", SIDECAR, error))?
         .args(args)
         .envs(env)
         .set_process_group(true);
@@ -426,14 +299,8 @@ fn spawn_sidecar(app: &tauri::AppHandle, port: u16) -> Result<(), String> {
     let pid = child.pid();
     log::info!(target: "sidecar", "started (pid {}, port {})", pid, port);
 
-    if let Some(state) = app.try_state::<AppState>() {
-        if let Ok(mut guard) = state.sidecar.lock() {
-            *guard = Some(SidecarProcess {
-                child: Some(child),
-                pid,
-                started: Instant::now(),
-            });
-        }
+    if let Ok(mut guard) = SIDECAR_PROCESS.lock() {
+        *guard = Some(SidecarProcess { child: Some(child), pid, started: Instant::now() });
     }
 
     tauri::async_runtime::spawn(watch_sidecar(app.clone(), rx, pid, port));
@@ -458,11 +325,6 @@ async fn watch_sidecar(
                 SIDECAR_EXITED.store(true, Ordering::SeqCst);
                 let exit = describe_exit(exit.code, exit.signal);
 
-                // keep_awake is the backend's to hold, and that backend is gone.
-                // A restarted one starts out believing nothing is held, so an
-                // activity left in place here was never released again.
-                app_nap::set_disabled(false);
-
                 if !HEARTBEAT_ACTIVE.load(Ordering::SeqCst) {
                     log::info!(target: "sidecar", "{} (pid {})", exit, pid);
                     continue;
@@ -471,7 +333,7 @@ async fn watch_sidecar(
                 log::error!(target: "sidecar", "{} while the window is open (pid {})", exit, pid);
 
                 if BACKEND_READY.load(Ordering::SeqCst) && !RECOVERING.swap(true, Ordering::SeqCst) {
-                    let uptime = sidecar_uptime(&app, pid);
+                    let uptime = sidecar_uptime(pid);
                     let app = app.clone();
                     std::thread::spawn(move || recover_backend(&app, port, exit, uptime));
                 }
@@ -481,51 +343,30 @@ async fn watch_sidecar(
     }
 }
 
-// Whether the sidecar was packed by ampoule (ExTauri.Packager); a Burrito
-// sidecar or a dev shim was not. Reading it at launch lets one main.rs run
-// either, so switching :packager needs no regeneration. Tauri resolves sidecars
-// next to this executable.
-//
-// ampoule marks a packed binary two ways, and both have to be recognised:
-//
-// - Appended: the payload follows the executable and the file ends with
-//   `AMPOULE1`. Linux, and macOS before ampoule 0.1.15.
-// - In a Mach-O section, `__SUI,__ampoule`: arm64 macOS from ampoule 0.1.15,
-//   so the binary can be signed and notarized. The trailer is then inside the
-//   section and the file ends with the code signature.
-//
-// Checking only the trailer reads a 0.1.15 sidecar as Burrito: it is started
-// with `--no-halt` instead of its runtime command, and exits.
-#[cfg(unix)]
+// Whether the sidecar was packed by Ampoule; the dev shim was not. On arm64
+// macOS from Ampoule 0.1.15 the payload is in a Mach-O section, `__SUI,__ampoule`,
+// so the binary can be signed; before that, it followed the executable and the
+// file ends with `AMPOULE1`. Reading only the trailer takes a 0.1.15 sidecar for
+// the shim: it is started with `--no-halt` instead of its command, and exits.
 fn sidecar_is_ampoule() -> bool {
     let Ok(exe) = std::env::current_exe() else { return false };
-    let Ok(mut file) = std::fs::File::open(exe.with_file_name("whittle_assistant_app")) else {
+    let Ok(mut file) = std::fs::File::open(exe.with_file_name(SIDECAR)) else {
         return false;
     };
     ends_with_trailer(&mut file) || has_payload_section(&mut file)
 }
 
-#[cfg(unix)]
 fn ends_with_trailer(file: &mut std::fs::File) -> bool {
-    use std::io::{Read, Seek, SeekFrom};
-
     let mut trailer = [0u8; 8];
-    file.seek(SeekFrom::End(-8)).is_ok()
-        && file.read_exact(&mut trailer).is_ok()
-        && &trailer == b"AMPOULE1"
+    file.seek(SeekFrom::End(-8)).is_ok() && file.read_exact(&mut trailer).is_ok() && &trailer == b"AMPOULE1"
 }
 
 // A 64-bit Mach-O whose load commands declare section `__ampoule` in segment
 // `__SUI`. Only the header and load commands are read, never the payload.
-#[cfg(unix)]
 fn has_payload_section(file: &mut std::fs::File) -> bool {
-    use std::io::{Read, Seek, SeekFrom};
-
     const MH_MAGIC_64: u32 = 0xfeed_facf;
     const LC_SEGMENT_64: u32 = 0x19;
-    let u32_at = |b: &[u8], at: usize| -> Option<u32> {
-        Some(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?))
-    };
+    let u32_at = |b: &[u8], at: usize| -> Option<u32> { Some(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?)) };
     let named = |field: &[u8], name: &[u8]| -> bool {
         let end = field.iter().position(|&c| c == 0).unwrap_or(field.len());
         &field[..end] == name
@@ -535,9 +376,7 @@ fn has_payload_section(file: &mut std::fs::File) -> bool {
     if file.seek(SeekFrom::Start(0)).is_err() || file.read_exact(&mut header).is_err() {
         return false;
     }
-    let (Some(magic), Some(ncmds), Some(size)) =
-        (u32_at(&header, 0), u32_at(&header, 16), u32_at(&header, 20))
-    else {
+    let (Some(magic), Some(ncmds), Some(size)) = (u32_at(&header, 0), u32_at(&header, 16), u32_at(&header, 20)) else {
         return false;
     };
     // A real binary's load commands are a few KB; anything far larger is not one.
@@ -573,29 +412,19 @@ fn has_payload_section(file: &mut std::fs::File) -> bool {
     false
 }
 
-// ampoule has no Windows runtime.
-#[cfg(windows)]
-fn sidecar_is_ampoule() -> bool {
-    false
-}
-
 // An ampoule sidecar sees only its release, a private /tmp deleted when it
 // exits, and what is mounted in. So: the heartbeat socket's directory is
 // mounted at /run/ex_tauri and the sidecar is told the path inside it; the real
 // home is mounted and named in EX_TAURI_HOME, since its own HOME is that /tmp;
 // and EX_TAURI_HOST_OS names the OS, since it reports Linux on every host.
 // ExTauri.ShutdownManager and ExTauri.Paths read all three.
-#[cfg(unix)]
-fn ampoule_args(env: &mut std::collections::HashMap<String, String>) -> Vec<String> {
+fn ampoule_args(env: &mut HashMap<String, String>) -> Vec<String> {
     let mut mounts = Vec::new();
 
-    let socket = env.get("EX_TAURI_HEARTBEAT_SOCKET").map(std::path::PathBuf::from);
-    if let Some((dir, name)) = socket.as_ref().and_then(|s| Some((s.parent()?, s.file_name()?))) {
+    let socket = heartbeat_socket();
+    if let (Some(dir), Some(name)) = (socket.parent(), socket.file_name()) {
         mounts.push(format!("{}:/run/ex_tauri", dir.display()));
-        env.insert(
-            "EX_TAURI_HEARTBEAT_SOCKET".to_string(),
-            format!("/run/ex_tauri/{}", name.to_string_lossy()),
-        );
+        env.insert("EX_TAURI_HEARTBEAT_SOCKET".to_string(), format!("/run/ex_tauri/{}", name.to_string_lossy()));
     }
 
     if let Ok(home) = std::env::var("HOME") {
@@ -624,7 +453,6 @@ fn ampoule_args(env: &mut std::collections::HashMap<String, String>) -> Vec<Stri
 // The per-user cache directory macOS keeps outside the home
 // (/var/folders/…/C), beside the temp dir rather than inside it: the heartbeat
 // socket's directory, mounted above, is the temp dir.
-#[cfg(target_os = "macos")]
 fn engine_cache_root() -> Option<String> {
     let out = std::process::Command::new("/usr/bin/getconf")
         .arg("DARWIN_USER_CACHE_DIR")
@@ -636,19 +464,6 @@ fn engine_cache_root() -> Option<String> {
     dir.starts_with('/').then(|| dir.to_string())
 }
 
-// Linux has no per-user cache directory outside the home: ampoule says in the
-// log that it loads the engine in memory. AMPOULE_NATIVE_CACHE (a directory
-// outside the home and /tmp) or `native_cache = "off"` settle it.
-#[cfg(all(unix, not(target_os = "macos")))]
-fn engine_cache_root() -> Option<String> {
-    None
-}
-
-#[cfg(windows)]
-fn ampoule_args(_env: &mut std::collections::HashMap<String, String>) -> Vec<String> {
-    vec!["start".to_string()]
-}
-
 fn describe_exit(code: Option<i32>, signal: Option<i32>) -> String {
     match (code, signal) {
         (Some(code), _) => format!("the backend exited with code {}", code),
@@ -657,16 +472,11 @@ fn describe_exit(code: Option<i32>, signal: Option<i32>) -> String {
     }
 }
 
-fn sidecar_uptime(app: &tauri::AppHandle, pid: u32) -> Duration {
-    app.try_state::<AppState>()
-        .and_then(|state| {
-            state.sidecar.lock().ok().and_then(|guard| {
-                guard
-                    .as_ref()
-                    .filter(|process| process.pid == pid)
-                    .map(|process| process.started.elapsed())
-            })
-        })
+fn sidecar_uptime(pid: u32) -> Duration {
+    SIDECAR_PROCESS
+        .lock()
+        .ok()
+        .and_then(|guard| guard.as_ref().filter(|process| process.pid == pid).map(|process| process.started.elapsed()))
         .unwrap_or_default()
 }
 
@@ -697,10 +507,8 @@ fn recover_backend(app: &tauri::AppHandle, port: u16, exit: String, uptime: Dura
         std::thread::sleep(Duration::from_secs(1 << (attempt - 1)));
 
         // Whatever the dead backend left in its process group goes first.
-        if let Some(state) = app.try_state::<AppState>() {
-            if let Ok(mut guard) = state.sidecar.lock() {
-                guard.take();
-            }
+        if let Ok(mut guard) = SIDECAR_PROCESS.lock() {
+            guard.take();
         }
 
         match launch_backend(app, port) {
@@ -772,10 +580,10 @@ fn wait_for_backend(port: u16) -> Result<(), String> {
         if SIDECAR_EXITED.load(Ordering::SeqCst) {
             return Err("the backend exited while starting".to_string());
         }
-        if std::net::TcpStream::connect(&addr).is_ok() {
+        if answers_health(&addr) {
             return Ok(());
         }
-        std::thread::sleep(Duration::from_millis(200));
+        std::thread::sleep(STARTUP_POLL);
     }
 
     Err(format!(
@@ -785,52 +593,51 @@ fn wait_for_backend(port: u16) -> Result<(), String> {
     ))
 }
 
+// Whether the assistant answers /health there. Not just a port that takes a
+// connection: the backend opens and closes the port once while it checks it is
+// free, before it serves, and a window sent there then would load nothing.
+fn answers_health(addr: &str) -> bool {
+    let Ok(mut stream) = std::net::TcpStream::connect(addr) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+    let request = format!("GET /health HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n", addr);
+    if stream.write_all(request.as_bytes()).is_err() {
+        return false;
+    }
+    let mut reply = String::new();
+    let _ = stream.read_to_string(&mut reply);
+    reply.starts_with("HTTP/1.1 200") && reply.contains("whittle-assistant")
+}
+
 // Points the window at the port actually in use. When the OS assigned a free
 // port (production), the compile-time URL in tauri.conf.json is wrong — and
 // even in dev this reload recovers the webview if it raced the server boot.
 fn navigate_main_window(app: &tauri::AppHandle, port: u16) {
     if let Some(window) = app.get_webview_window("main") {
-        // With the token: ExTauri.Token.Plug trades it for a cookie and redirects.
-        let token = TOKEN.get_or_init(launch_token);
-        let url = format!("http://127.0.0.1:{}/?ex_tauri_token={}", port, token);
-        if let Ok(url) = url.parse() {
+        if let Ok(url) = format!("http://127.0.0.1:{}/", port).parse() {
             let _ = window.navigate(url);
         }
     }
 }
 
-// Stops the backend: SIGTERM to the BEAM itself (Unix) so it shuts down
-// cleanly, or the heartbeat going quiet (Windows), then the whole process group.
-fn stop_sidecar(app: &tauri::AppHandle) {
-    // Stop heartbeating first: on Windows, where there is no SIGTERM to deliver,
-    // the heartbeat going quiet is how the backend learns to shut down.
+// Stops the backend: SIGTERM to the BEAM itself so it shuts down cleanly, then
+// the whole process group.
+fn stop_sidecar() {
     HEARTBEAT_ACTIVE.store(false, Ordering::SeqCst);
 
-    let process = app
-        .try_state::<AppState>()
-        .and_then(|state| state.sidecar.lock().ok().and_then(|mut guard| guard.take()));
+    let process = SIDECAR_PROCESS.lock().ok().and_then(|mut guard| guard.take());
 
     if let Some(mut process) = process {
-        #[cfg(unix)]
-        {
-            // The pid we spawned may be a Burrito launcher, which dies on SIGTERM
-            // without passing it on: signal the BEAM, and the launcher follows it.
-            let beam = beam_pid(process.pid).unwrap_or(process.pid);
-            log::info!(target: "sidecar", "stopping (pid {})", beam);
-            let _ = std::process::Command::new("kill")
-                .args(["-TERM", &beam.to_string()])
-                .output();
+        // The pid we spawned may be a launcher, such as the dev shim's mix,
+        // that doesn't pass SIGTERM on: signal the BEAM, and the launcher follows it.
+        let beam = beam_pid(process.pid).unwrap_or(process.pid);
+        log::info!(target: "sidecar", "stopping (pid {})", beam);
+        let _ = std::process::Command::new("kill").args(["-TERM", &beam.to_string()]).output();
 
-            if !wait_until(QUIT_GRACE, || SIDECAR_EXITED.load(Ordering::SeqCst) || !pid_alive(beam)) {
-                log::warn!(target: "sidecar", "did not stop within {}s, killing it", QUIT_GRACE.as_secs());
-            }
-        }
-
-        #[cfg(windows)]
-        {
-            if !wait_until(QUIT_GRACE, || SIDECAR_EXITED.load(Ordering::SeqCst)) {
-                log::warn!(target: "sidecar", "did not stop within {}s, killing it", QUIT_GRACE.as_secs());
-            }
+        if !wait_until(QUIT_GRACE, || SIDECAR_EXITED.load(Ordering::SeqCst) || !pid_alive(beam)) {
+            log::warn!(target: "sidecar", "did not stop within {}s, killing it", QUIT_GRACE.as_secs());
         }
 
         // The whole group, always: whatever the backend leaves behind — a
@@ -841,7 +648,7 @@ fn stop_sidecar(app: &tauri::AppHandle) {
     }
 
     // The sidecar removes it on a clean stop; a crash would leave it behind.
-    let _ = std::fs::remove_file(heartbeat_endpoint().1);
+    let _ = std::fs::remove_file(heartbeat_socket());
 }
 
 fn wait_until(timeout: Duration, done: impl Fn() -> bool) -> bool {
@@ -855,7 +662,6 @@ fn wait_until(timeout: Duration, done: impl Fn() -> bool) -> bool {
     done()
 }
 
-#[cfg(unix)]
 fn pid_alive(pid: u32) -> bool {
     std::process::Command::new("kill")
         .args(["-0", &pid.to_string()])
@@ -865,13 +671,9 @@ fn pid_alive(pid: u32) -> bool {
 }
 
 // The BEAM under the process we spawned: that process itself when it execs the
-// VM (a release script, the dev shim), its child when it is a Burrito launcher.
-#[cfg(unix)]
+// VM, or a descendant when something stands between them.
 fn beam_pid(root: u32) -> Option<u32> {
-    let output = std::process::Command::new("ps")
-        .args(["-A", "-o", "pid=,ppid=,comm="])
-        .output()
-        .ok()?;
+    let output = std::process::Command::new("ps").args(["-A", "-o", "pid=,ppid=,comm="]).output().ok()?;
 
     let table: Vec<(u32, u32, String)> = String::from_utf8_lossy(&output.stdout)
         .lines()
@@ -993,303 +795,63 @@ fn data_url(html: &str) -> String {
     url
 }
 
-// The sidecar channel carries heartbeats (liveness), commands from Elixir
-// (ExTauri.Desktop: notifications, tray, ...), and native events back to
-// Elixir — all as newline-delimited JSON over the ShutdownManager socket.
-fn start_channel(app: tauri::AppHandle) {
+// Heartbeats to ExTauri.ShutdownManager over its Unix socket, one JSON line every
+// 100ms; the backend stops itself when they stop. A dropped connection reconnects
+// rather than ending the heartbeat, or the backend would shut itself down.
+//
+// macOS App Nap throttles this thread's timer once the window has been hidden for
+// a while; that is how a heartbeat gap once stopped a backend six agents were
+// using. A sleep that overran is logged, once per stall. `Instant` does not
+// advance during system sleep, so a closed lid is not reported as one.
+fn start_heartbeat() {
     log::info!(target: "channel", "connecting to the backend");
 
-    std::thread::spawn(move || {
-        // Outer loop: (re)establish the connection. The sidecar's listener can
-        // come up late (slow boot) or be recreated, so a dropped connection must
-        // reconnect rather than end the heartbeat — otherwise the backend would
-        // see the heartbeat stop and shut itself down. Everything exits once
-        // HEARTBEAT_ACTIVE is cleared (the app is quitting): stopping the
-        // heartbeat is what tells the sidecar to shut down gracefully.
-        while HEARTBEAT_ACTIVE.load(Ordering::SeqCst) {
-            let stream = match connect_channel() {
-                Some(stream) => stream,
-                None => return,
-            };
+    std::thread::spawn(|| {
+        let mut stalled = false;
 
+        while let Some(mut stream) = connect_heartbeat() {
             log::info!(target: "channel", "connected");
-
-            let (tx, rx) = mpsc::channel::<String>();
-            if let Ok(mut guard) = CHANNEL_TX.lock() {
-                *guard = Some(tx.clone());
-            }
-
-            // Ticker: queue a heartbeat every 100ms, and say so when the sleep
-            // overran. macOS App Nap throttles this thread's timer once the
-            // window has been hidden for a while; that is how a heartbeat gap
-            // once stopped a backend six agents were using. Reported once per
-            // stall, not once per late tick. `Instant` does not advance during
-            // system sleep, so a closed lid is not reported as one.
-            let ticker_tx = tx.clone();
-            std::thread::spawn(move || {
-                let mut stalled = false;
-                while HEARTBEAT_ACTIVE.load(Ordering::SeqCst) {
-                    if ticker_tx
-                        .send(String::from("{\"type\":\"heartbeat\"}"))
-                        .is_err()
-                    {
-                        break;
-                    }
-
-                    let slept = Instant::now();
-                    std::thread::sleep(HEARTBEAT_INTERVAL);
-                    let late = slept.elapsed().saturating_sub(HEARTBEAT_INTERVAL);
-
-                    if late > HEARTBEAT_LATE && !stalled {
-                        stalled = true;
-                        let late_ms = late.as_millis() as u64;
-                        log::warn!(
-                            target: "heartbeat",
-                            "ran {}ms late: the app is being throttled (App Nap?) or the machine is very busy",
-                            late_ms
-                        );
-                        let event = serde_json::json!({
-                            "type": "event",
-                            "name": "heartbeat_late",
-                            "payload": {"late_ms": late_ms}
-                        });
-                        if ticker_tx.send(event.to_string()).is_err() {
-                            break;
-                        }
-                    } else if late <= HEARTBEAT_LATE && stalled {
-                        stalled = false;
-                        log::info!(target: "heartbeat", "back on schedule");
-                    }
-                }
-            });
-
-            // Reader: executes desktop commands sent by Elixir. A line it cannot
-            // read takes the connection down with it, so the writer fails too and
-            // both reconnect — rather than every later command being dropped by
-            // a reader that had quietly stopped.
-            if let Ok(read_stream) = stream.try_clone() {
-                let reader_app = app.clone();
-                std::thread::spawn(move || {
-                    use std::io::{BufRead, BufReader};
-                    let mut reader = BufReader::new(read_stream);
-                    let mut line = String::new();
-                    loop {
-                        line.clear();
-                        match reader.read_line(&mut line) {
-                            Ok(0) => break,
-                            Ok(_) => handle_channel_command(&reader_app, line.trim_end()),
-                            Err(error) => {
-                                log::warn!(target: "channel", "unreadable message, reconnecting: {}", error);
-                                let _ = reader.get_ref().shutdown(std::net::Shutdown::Both);
-                                break;
-                            }
-                        }
-                    }
-                });
-            }
-
-            // Writer (this thread): drain the queue onto the socket. A failed
-            // write means the connection dropped — clean up and reconnect. The
-            // timeout covers a backend that stopped reading without closing:
-            // that used to block this thread forever while the queue grew.
-            let mut stream = stream;
+            // A backend that stopped reading without closing would otherwise block this forever.
             let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
-            for message in rx.iter() {
-                if let Err(error) = writeln!(stream, "{}", message) {
+
+            while HEARTBEAT_ACTIVE.load(Ordering::SeqCst) {
+                if let Err(error) = stream.write_all(b"{\"type\":\"heartbeat\"}\n") {
                     if HEARTBEAT_ACTIVE.load(Ordering::SeqCst) {
                         log::warn!(target: "channel", "write failed, reconnecting: {}", error);
                     }
-                    let _ = stream.shutdown(std::net::Shutdown::Both);
                     break;
                 }
-            }
 
-            if let Ok(mut guard) = CHANNEL_TX.lock() {
-                *guard = None;
+                let slept = Instant::now();
+                std::thread::sleep(HEARTBEAT_INTERVAL);
+                let late = slept.elapsed().saturating_sub(HEARTBEAT_INTERVAL);
+
+                if late > HEARTBEAT_LATE && !stalled {
+                    stalled = true;
+                    log::warn!(
+                        target: "heartbeat",
+                        "ran {}ms late: the app is being throttled (App Nap?) or the machine is very busy",
+                        late.as_millis()
+                    );
+                } else if late <= HEARTBEAT_LATE && stalled {
+                    stalled = false;
+                    log::info!(target: "heartbeat", "back on schedule");
+                }
             }
         }
     });
 }
 
-#[cfg(unix)]
-type ChannelStream = std::os::unix::net::UnixStream;
-#[cfg(windows)]
-type ChannelStream = std::net::TcpStream;
+// Connects to the ShutdownManager's socket, retrying until the sidecar is up.
+// Returns None only when the app is quitting.
+fn connect_heartbeat() -> Option<std::os::unix::net::UnixStream> {
+    let socket = heartbeat_socket();
 
-// Connects to the ShutdownManager's listener, retrying until the sidecar is
-// up. Returns None only when the app is shutting down.
-fn connect_channel() -> Option<ChannelStream> {
-    let (_, endpoint) = heartbeat_endpoint();
-
-    loop {
-        if !HEARTBEAT_ACTIVE.load(Ordering::SeqCst) {
-            return None;
+    while HEARTBEAT_ACTIVE.load(Ordering::SeqCst) {
+        if let Ok(stream) = std::os::unix::net::UnixStream::connect(&socket) {
+            return Some(stream);
         }
-
-        #[cfg(unix)]
-        let stream = std::os::unix::net::UnixStream::connect(&endpoint).ok();
-
-        // Re-read the port file on every attempt: it changes when the sidecar
-        // restarts its listener.
-        #[cfg(windows)]
-        let stream = std::fs::read_to_string(&endpoint)
-            .ok()
-            .and_then(|contents| contents.trim().parse::<u16>().ok())
-            .and_then(|port| std::net::TcpStream::connect(("127.0.0.1", port)).ok());
-
-        match stream {
-            Some(stream) => return Some(stream),
-            None => std::thread::sleep(Duration::from_millis(100)),
-        }
+        std::thread::sleep(Duration::from_millis(100));
     }
-}
-
-// Executes a desktop command sent by the Elixir sidecar (ExTauri.Desktop).
-fn handle_channel_command(app: &tauri::AppHandle, line: &str) {
-    let parsed: serde_json::Value = match serde_json::from_str(line) {
-        Ok(value) => value,
-        Err(_) => return,
-    };
-
-    if parsed["type"] != "command" {
-        return;
-    }
-
-    let name = parsed["name"].as_str().unwrap_or("").to_string();
-    let payload = parsed["payload"].clone();
-
-    match name.as_str() {
-        "notify" => {
-            use tauri_plugin_notification::NotificationExt;
-            let title = payload["title"].as_str().unwrap_or("Notification").to_string();
-            let body = payload["body"].as_str().unwrap_or("").to_string();
-            let _ = app.notification().builder().title(title).body(body).show();
-        }
-
-        "set_tray" => {
-            let app_handle = app.clone();
-            let _ = app.run_on_main_thread(move || set_tray(&app_handle, payload));
-        }
-
-        "keep_awake" => app_nap::set_disabled(payload["active"].as_bool().unwrap_or(false)),
-
-        "quit" => quit(app),
-
-        other => {
-            send_channel_event(
-                "error",
-                serde_json::json!({"message": format!("Unknown desktop command: {}", other)}),
-            );
-        }
-    }
-}
-
-// ExTauri.Desktop.keep_awake/1. Holding an NSProcessInfo activity is the
-// supported way to opt out of App Nap for a while: user-initiated, so timers
-// keep their resolution with the window hidden; "allowing idle system sleep",
-// so a machine left alone still sleeps.
-#[cfg(target_os = "macos")]
-mod app_nap {
-    use objc2::rc::Retained;
-    use objc2::runtime::{NSObjectProtocol, ProtocolObject};
-    use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSString};
-    use std::sync::Mutex;
-
-    struct Activity(Retained<ProtocolObject<dyn NSObjectProtocol>>);
-
-    // The token is an opaque object that NSProcessInfo, itself thread-safe,
-    // only ever takes back in endActivity:. Nothing reads it in between.
-    unsafe impl Send for Activity {}
-
-    static ACTIVITY: Mutex<Option<Activity>> = Mutex::new(None);
-
-    pub fn set_disabled(disabled: bool) {
-        let Ok(mut guard) = ACTIVITY.lock() else { return };
-        let info = NSProcessInfo::processInfo();
-
-        match (disabled, guard.take()) {
-            (true, None) => {
-                let reason = NSString::from_str("Work in progress");
-                let token = info.beginActivityWithOptions_reason(
-                    NSActivityOptions::UserInitiatedAllowingIdleSystemSleep,
-                    &reason,
-                );
-                *guard = Some(Activity(token));
-                log::info!(target: "app_nap", "held off");
-            }
-            (false, Some(activity)) => {
-                // Safety: the token is exactly what beginActivityWithOptions:reason: returned.
-                unsafe { info.endActivity(&activity.0) };
-                log::info!(target: "app_nap", "allowed again");
-            }
-            (_, unchanged) => *guard = unchanged,
-        }
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-mod app_nap {
-    pub fn set_disabled(_disabled: bool) {}
-}
-
-// Builds (or replaces) the system tray from an Elixir-provided spec:
-// {"tooltip": "...", "items": [{"id": "...", "label": "..."}, ...]}.
-// Item clicks reach the app-wide on_menu_event, which forwards them as
-// "tray_menu_click" events on the channel.
-fn set_tray(app: &tauri::AppHandle, payload: serde_json::Value) {
-    use tauri::tray::TrayIconBuilder;
-
-    // A tray icon is registered with the app as well as returned here, so
-    // dropping our handle never removed it: every set_tray added another icon.
-    let _ = app.remove_tray_by_id(TRAY_ID);
-
-    let empty = Vec::new();
-    let item_specs = payload["items"].as_array().unwrap_or(&empty);
-
-    let mut items: Vec<MenuItem<tauri::Wry>> = Vec::new();
-    for spec in item_specs {
-        let id = spec["id"].as_str().unwrap_or("item");
-        let label = spec["label"].as_str().unwrap_or(id);
-        let namespaced = format!("{}{}", TRAY_ITEM_PREFIX, id);
-        if let Ok(item) = MenuItem::with_id(app, namespaced, label, true, None::<&str>) {
-            items.push(item);
-        }
-    }
-
-    let item_refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = items
-        .iter()
-        .map(|item| item as &dyn tauri::menu::IsMenuItem<tauri::Wry>)
-        .collect();
-
-    let menu = match Menu::with_items(app, &item_refs) {
-        Ok(menu) => menu,
-        Err(error) => {
-            send_channel_event(
-                "error",
-                serde_json::json!({"message": format!("Failed to build tray menu: {}", error)}),
-            );
-            return;
-        }
-    };
-
-    // No on_menu_event here: TrayIconBuilder registers it as another global
-    // listener that is never removed, so each set_tray multiplied every click.
-    let mut builder = TrayIconBuilder::with_id(TRAY_ID)
-        .menu(&menu)
-        .show_menu_on_left_click(true);
-
-    if let Some(tooltip) = payload["tooltip"].as_str() {
-        builder = builder.tooltip(tooltip);
-    }
-
-    if let Some(icon) = app.default_window_icon() {
-        builder = builder.icon(icon.clone());
-    }
-
-    if let Err(error) = builder.build(app) {
-        send_channel_event(
-            "error",
-            serde_json::json!({"message": format!("Failed to build tray: {}", error)}),
-        );
-    }
+    None
 }

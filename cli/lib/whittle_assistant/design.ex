@@ -37,25 +37,8 @@ defmodule WhittleAssistant.Design do
   filled from `result`, and anything else (text, an error, a question, a change
   to agree to) as Whittle gave it.
   """
-  def inline(%{"status" => "done", "view" => %{"rows" => [_ | _] = rows}}) do
-    if readings?(rows) do
-      [
-        %{
-          "type" => "grid",
-          "props" => %{"columns" => min(length(rows), 4)},
-          "children" => [
-            %{
-              "each" => "result.view.rows",
-              "as" => "row",
-              "children" => [%{"type" => "stat", "props" => %{"label" => "{{row.title}}", "value" => "{{row.tag}}"}}]
-            }
-          ]
-        }
-      ]
-    else
-      [%{"type" => "table", "props" => %{"rows" => "{{result.view.rows}}", "columns" => columns(rows), "empty" => "Nothing right now."}}]
-    end
-  end
+  def inline(%{"status" => "done", "view" => %{"rows" => [_ | _] = rows}}),
+    do: [if(readings?(rows), do: stats(rows), else: rows_table(rows))]
 
   def inline(_), do: [%{"type" => "result"}]
 
@@ -63,8 +46,10 @@ defmodule WhittleAssistant.Design do
   # in a city); a list keeps the command's own columns (Names, Status).
   defp readings?(rows), do: length(rows) <= @few and Enum.all?(rows, &match?([["Name", _], ["Value", _]], &1["fields"]))
 
-  defp readings(app, rows) do
-    grid = %{
+  defp readings(app, rows), do: [header(app), tabs("Now", stats(rows))]
+
+  defp stats(rows) do
+    %{
       "type" => "grid",
       "props" => %{"columns" => min(length(rows), 4)},
       "children" => [
@@ -75,13 +60,12 @@ defmodule WhittleAssistant.Design do
         }
       ]
     }
-
-    [header(app), tabs("Now", grid)]
   end
 
-  defp table(app, rows) do
-    columns = columns(rows)
+  defp rows_table(rows),
+    do: %{"type" => "table", "props" => %{"rows" => "{{result.view.rows}}", "columns" => columns(rows), "empty" => "Nothing right now."}}
 
+  defp table(app, rows) do
     [
       header(app),
       %{
@@ -92,10 +76,7 @@ defmodule WhittleAssistant.Design do
           %{"type" => "stat", "props" => %{"label" => "Asks", "value" => app["model"], "tone" => "muted"}}
         ]
       },
-      tabs("Table", %{
-        "type" => "table",
-        "props" => %{"rows" => "{{result.view.rows}}", "columns" => columns, "empty" => "Nothing right now."}
-      })
+      tabs("Table", rows_table(rows))
     ]
   end
 
@@ -150,14 +131,9 @@ defmodule WhittleAssistant.Design do
   defp label(row, slot) do
     value = row[slot]
 
-    with true <- value not in [nil, ""],
-         {name, _} <- Enum.find(List.wrap(row["fields"]), fn pair -> match?([_, ^value], pair) end) |> pair() do
-      name
-    else
-      _ -> nil
-    end
+    with true <- filled(row, slot),
+         [name, _] <- Enum.find(List.wrap(row["fields"]), &match?([_, ^value], &1)),
+         do: name,
+         else: (_ -> nil)
   end
-
-  defp pair([name, value]), do: {name, value}
-  defp pair(_), do: nil
 end

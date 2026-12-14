@@ -64,26 +64,22 @@ defmodule WhittleAssistant.Chat do
   def pin(request, model, panel \\ nil)
 
   def pin(request, model, panel) when is_binary(request) and is_binary(model) do
-    with {:ok, on} <- Panel.get(panel),
-         {:ok, widget} <- Widgets.make(request, model: model, unique: true),
-         {:ok, _} <- Panel.place(widget["name"], on["id"]) do
-      {:ok, %{"kind" => "widget", "widget" => widget, "panel" => on["id"], "text" => made(widget, on)}}
-    end
+    with {:ok, on} <- Panel.get(panel), do: make_on(request, on, model: model)
   end
 
   def pin(_, _, _), do: {:error, "Say what to pin: a request and the model that answered it."}
 
-  defp make(description, panel) do
-    with {:ok, on} <- Panel.get(panel),
-         {:ok, widget} <- Widgets.make(description, unique: true),
-         {:ok, _} <- Panel.place(widget["name"], on["id"]) do
-      {:ok, %{"kind" => "widget", "widget" => widget, "panel" => on["id"], "text" => made(widget, on)}}
-    end
-  end
+  defp make(description, panel), do: with({:ok, on} <- Panel.get(panel), do: make_on(description, on))
 
-  defp made(widget, on) do
-    note = if widget["note"], do: " It can't run yet: #{widget["note"]}", else: ""
-    "Made #{widget["name"]}, asking #{widget["model"]}. It's on #{on["name"]}.#{note}"
+  @doc false
+  # Makes a widget on the panel `on`, and the reply that says so.
+  def make_on(request, on, opts \\ []) do
+    with {:ok, widget} <- Widgets.make(request, [unique: true] ++ opts),
+         {:ok, _} <- Panel.place(widget["name"], on["id"]) do
+      note = if widget["note"], do: " It can't run yet: #{widget["note"]}", else: ""
+      text = "Made #{widget["name"]}, asking #{widget["model"]}. It's on #{on["name"]}.#{note}"
+      {:ok, %{"kind" => "widget", "widget" => widget, "panel" => on["id"], "text" => text}}
+    end
   end
 
   # ---- Changing a widget's look ----

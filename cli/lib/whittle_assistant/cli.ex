@@ -265,9 +265,8 @@ defmodule WhittleAssistant.CLI do
   defp micro(["list" | rest]) do
     case OptionParser.parse(rest, strict: [json: :boolean, panel: :string]) do
       {opts, [], []} ->
-        with {:ok, ps} <- if(opts[:panel], do: with({:ok, p} <- Panel.get(opts[:panel]), do: {:ok, [p]}), else: {:ok, Panel.all()}) do
-          widgets =
-            for p <- ps, w <- Panel.layout(p["id"], hidden: true), do: Map.merge(w, %{"panel" => p["id"], "panel_name" => p["name"]})
+        with {:ok, only} <- if(opts[:panel], do: with({:ok, p} <- Panel.get(opts[:panel]), do: {:ok, p["id"]}), else: {:ok, nil}) do
+          widgets = Panel.placed(only)
 
           if opts[:json], do: {:ok, JSON.encode!(widgets)}, else: {:ok, listed(widgets)}
         end

@@ -17,11 +17,8 @@ defmodule WhittleAssistant.Large do
 
   @timeout 300_000
 
-  @doc """
-  The large model's answer to `prompt`: `{:ok, text}` or `{:error, why}`.
-  Also gives the small models Whittle has, as ACP lists them, to `on_models`.
-  """
-  def ask(prompt, opts \\ []), do: impl().(:ask, {prompt, opts})
+  @doc "The large model's answer to `prompt`: `{:ok, text}` or `{:error, why}`."
+  def ask(prompt), do: impl().(:ask, {prompt, []})
 
   @doc """
   The small models a request could go to, as ACP lists them: `[%{name, about, hint}]`,
@@ -32,25 +29,23 @@ defmodule WhittleAssistant.Large do
   # Tests swap these for a fake: a function of (:ask, {prompt, opts}) and (:models, nil).
   defp impl, do: Application.get_env(:whittle_assistant, :large, &real/2)
 
-  defp real(:ask, {prompt, opts}), do: acp(prompt, opts)
-
-  defp real(:models, nil) do
-    case session(nil, []) do
-      {:ok, %{models: models}} -> {:ok, models}
-      error -> error
-    end
-  end
-
-  defp acp(prompt, _opts) do
-    case session(prompt, []) do
+  defp real(:ask, {prompt, _}) do
+    case session(prompt) do
       {:ok, %{text: ""}} -> {:error, "The large model didn't answer."}
       {:ok, %{text: text}} -> {:ok, String.trim(text)}
       error -> error
     end
   end
 
+  defp real(:models, nil) do
+    case session(nil) do
+      {:ok, %{models: models}} -> {:ok, models}
+      error -> error
+    end
+  end
+
   # One session: initialize, open it, maybe send the prompt, then close.
-  defp session(prompt, _opts) do
+  defp session(prompt) do
     with bin when is_binary(bin) <- Whittle.program() || {:error, "Whittle isn't installed."} do
       folder = Path.join(WhittleAssistant.home(), "large")
       File.mkdir_p!(folder)

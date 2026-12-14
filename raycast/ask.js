@@ -3,7 +3,7 @@ const { createElement: h, useEffect, useState } = require("react");
 const { SlotMenu, openAssistant } = require("./apps.js");
 const { Result } = require("./control.js");
 const { load, missedActions } = require("./missed.js");
-const { ask, assistant, remember, whittle } = require("./shared.js");
+const { ask, assistant, fenced, remember, whittle } = require("./shared.js");
 
 const LONGEST = 2000;
 
@@ -162,11 +162,8 @@ function Answer({ request, model, file }) {
   // A command, or a chain of models, which may ask before it changes something.
   if (result.status) return h(Result, { first: result, request, file });
 
-  // A fence longer than any the answer could contain, so it's shown exactly.
-  const fence = "`".repeat(Math.max(3, ...(result.answer.match(/`+/g) ?? []).map((run) => run.length + 1)));
-
   return h(Detail, {
-    markdown: `${fence}\n${result.answer}\n${fence}`,
+    markdown: fenced(result.answer),
     metadata: h(
       Detail.Metadata,
       null,

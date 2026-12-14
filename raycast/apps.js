@@ -144,4 +144,3 @@ exports.default = function Widgets({ launchContext: from = {} }) {
 
 exports.SlotMenu = SlotMenu;
 exports.openAssistant = openAssistant;
-exports.openWidget = openWidget;

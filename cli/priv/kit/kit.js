@@ -41,14 +41,20 @@
   const ANY = /\{\{\s*([^{}]+?)\s*\}\}/g;
 
   // "{{path}}" alone passes the value through; inside text, it's written in.
+  // Text whose every value is missing is missing too, so "{{result.cpu}}%"
+  // before the first answer shows as nothing yet, not a lone "%".
   function bind(value, ctx) {
     if (typeof value === "string") {
       const only = ONLY.exec(value);
       if (only) return get(ctx, only[1]);
-      return value.replace(ANY, (_, p) => {
+      let found = 0, missing = 0;
+      const text = value.replace(ANY, (_, p) => {
         const v = get(ctx, p);
-        return v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
+        found++;
+        if (v == null) { missing++; return ""; }
+        return typeof v === "object" ? JSON.stringify(v) : String(v);
       });
+      return found > 0 && missing === found ? null : text;
     }
     if (Array.isArray(value)) return value.map((v) => bind(v, ctx));
     if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, bind(v, ctx)]));
@@ -408,7 +414,7 @@
 
   // ---- An app: draws its view, and runs it through whittle-assistant. ----
   function mount(root, view, options = {}) {
-    const state = { result: options.result ?? null, updated: null, busy: false };
+    const state = { result: options.result ?? null, updated: options.updated ?? null, busy: false };
     const watch = { parts: [], ctx: () => ({ ...base, ...state }) };
     const base = { app: options.app || {}, run, refresh: () => run({ fresh: true }), set };
     let busy = false, timer;
@@ -421,8 +427,7 @@
 
     async function run(extra = {}) {
       if (!options.key || busy) return;
-      const body = {};
-      Object.assign(body, options.params || {});
+      const body = { ...options.params };
       if (!extra.fresh) root.querySelectorAll("[data-name]").forEach((f) => (body[f.dataset.name] = f.value));
       if (extra.settle) body.settle = extra.settle;
       if (extra.yes) body.yes = true;
@@ -446,21 +451,27 @@
       busy = false;
       if (reply.view && Array.isArray(reply.view.rows)) reply.view.rows = rowsOf(reply.view.rows);
       set({ busy: false, result: reply, updated: new Date().toLocaleTimeString() });
+      options.done?.(reply, state.updated);
     }
 
     root.replaceChildren(...draw(view, watch.ctx(), watch));
     set({});
 
     // A board runs now and every so often; not while hidden, busy, or waiting for someone.
+    // Hidden is the page in the background, or the board in a view that isn't shown.
+    // Drawn again with an answer from `ran` (ms), it runs once that answer is due again.
     if (options.key && base.app.block === "board") {
-      run({ fresh: true });
+      const every = (Number(base.app.every) || 30) * 1000;
       const waiting = () => state.result && ["ask", "choose"].includes(state.result.status);
-      timer = setInterval(() => { if (!busy && !waiting() && !document.hidden) run({ fresh: true }); }, (Number(base.app.every) || 30) * 1000);
+      const tick = () => { if (!busy && !waiting() && !document.hidden && !root.closest("[hidden]")) run({ fresh: true }); };
+      const due = options.ran ? Math.max(0, options.ran + every - Date.now()) : 0;
+      if (due) timer = setTimeout(() => { tick(); timer = setInterval(tick, every); }, due);
+      else { run({ fresh: true }); timer = setInterval(tick, every); }
     }
     return { run, set, stop: () => clearInterval(timer), state };
   }
 
-  window.WhittleKit = { mount, theme, components: C };
+  window.WhittleKit = { mount, theme, el, components: C };
 
   // Pages describe themselves in <script type="application/json" id="kit-data">.
   document.addEventListener("DOMContentLoaded", () => {

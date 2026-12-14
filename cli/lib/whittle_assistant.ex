@@ -18,6 +18,17 @@ defmodule WhittleAssistant do
   """
   def home, do: System.get_env("WHITTLE_ASSISTANT_HOME") || Path.expand("~/.local/share/whittle-assistant")
 
+  @doc "Writes a file whole or not at all, readable only by this user."
+  def write!(file, body) do
+    File.mkdir_p!(Path.dirname(file))
+    draft = file <> ".#{System.unique_integer([:positive])}"
+    # Closed to others before anything goes in.
+    File.write!(draft, "")
+    File.chmod!(draft, 0o600)
+    File.write!(draft, body)
+    File.rename!(draft, file)
+  end
+
   @doc "Where the installer puts the Raycast extension."
   def raycast, do: Path.join(home(), "raycast")
 

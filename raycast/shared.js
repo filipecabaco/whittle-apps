@@ -202,23 +202,25 @@ const forgetAll = () => fs.rmSync(kept("recent.json"), { force: true });
 // Which of the assistant's widgets each Raycast widget shows: {"1": "containers", ...}.
 const slots = () => read("slots.json", {});
 
+// With no slot, it empties every Raycast widget that showed `widget`, as when it's gone.
 function assign(slot, widget) {
   const now = slots();
   // A widget shows in one Raycast widget at a time.
   for (const n of SLOTS) if (now[n] === widget) delete now[n];
-  if (widget) now[slot] = widget;
-  else delete now[slot];
+  if (slot && widget) now[slot] = widget;
+  else if (slot) delete now[slot];
   write("slots.json", now);
 }
 
-// Empties every Raycast widget that showed a widget that's gone.
-function unassign(widget) {
-  const now = slots();
-  for (const n of SLOTS) if (now[n] === widget) delete now[n];
-  write("slots.json", now);
-}
+const unassign = (widget) => assign(null, widget);
 
 // The value to keep: the old one when nothing in it changed, so React doesn't draw it again.
 const same = (now, next) => (JSON.stringify(now) === JSON.stringify(next) ? now : next);
 
-module.exports = { SLOTS, assistant, whittle, ask, recent, remember, forget, forgetAll, slots, assign, unassign, same };
+// Text in a code block, its fence longer than any run of backticks in it, so it's shown exactly.
+const fenced = (text) => {
+  const fence = "`".repeat(Math.max(3, ...(text.match(/`+/g) ?? []).map((run) => run.length + 1)));
+  return `${fence}\n${text}\n${fence}`;
+};
+
+module.exports = { SLOTS, assistant, whittle, ask, recent, remember, forget, forgetAll, slots, assign, unassign, same, fenced };

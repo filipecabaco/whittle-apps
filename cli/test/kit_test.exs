@@ -104,4 +104,29 @@ defmodule WhittleAssistant.KitTest do
     assert %{status: 200, resp_body: gallery} = get.("/kit")
     assert gallery =~ "kit-data" and gallery =~ "data-kit-theme"
   end
+
+  test "pages ask for the kit at its version, which is kept; asked again unchanged, it's a 304" do
+    Server.prepare(4749)
+
+    get = fn path, headers ->
+      Enum.reduce(headers, conn(:get, path), fn {k, v}, c -> Plug.Conn.put_req_header(c, k, v) end)
+      |> Map.merge(%{host: "127.0.0.1", port: 4749})
+      |> Server.call(Server.init([]))
+    end
+
+    for {file, name} <- [css: "/kit.css", js: "/kit.js", assistant_js: "/assistant.js"] do
+      version = WhittleAssistant.Page.version(file)
+      assert get.("/", []).resp_body =~ "#{name}?v=#{version}"
+
+      kept = get.("#{name}?v=#{version}", [])
+      assert kept.status == 200
+      assert Plug.Conn.get_resp_header(kept, "cache-control") == ["public, max-age=31536000, immutable"]
+      assert Plug.Conn.get_resp_header(kept, "etag") == [~s("#{version}")]
+
+      # Any other version, or none, is checked each time.
+      assert Plug.Conn.get_resp_header(get.("#{name}?v=old", []), "cache-control") == ["no-cache"]
+      assert %{status: 304, resp_body: ""} = get.(name, [{"if-none-match", ~s("#{version}")}])
+      assert %{status: 200} = get.(name, [{"if-none-match", ~s("old")}])
+    end
+  end
 end

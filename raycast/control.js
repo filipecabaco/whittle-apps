@@ -1,12 +1,7 @@
 const path = require("node:path");
 const { Action, ActionPanel, Color, Detail, Icon, List } = require("@raycast/api");
 const { createElement: h, useEffect, useState } = require("react");
-const { whittle } = require("./shared.js");
-
-const fenced = (text) => {
-  const fence = "`".repeat(Math.max(3, ...(text.match(/`+/g) ?? []).map((run) => run.length + 1)));
-  return `${fence}\n${text}\n${fence}`;
-};
+const { fenced, whittle } = require("./shared.js");
 
 // The same request again, with what's been settled so far.
 function settled({ model, command, target, repo, count, request }, more) {

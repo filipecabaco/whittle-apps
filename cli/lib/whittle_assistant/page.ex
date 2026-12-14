@@ -19,8 +19,28 @@ defmodule WhittleAssistant.Page do
   def js, do: @js
   def assistant_js, do: @assistant_js
 
+  # Each file's version, from what's in it: the pages ask for /kit.js?v=VERSION,
+  # so a browser keeps a file until whittle-assistant ships a new one.
+  @versions for {name, body} <- [css: @css, js: @js, assistant_js: @assistant_js],
+                into: %{},
+                do: {name, :sha256 |> :crypto.hash(body) |> Base.url_encode64(padding: false) |> binary_part(0, 16)}
+
+  @doc "The version of `:css`, `:js` or `:assistant_js`, as the pages ask for it."
+  def version(file), do: Map.fetch!(@versions, file)
+
   # Sets the theme before anything is drawn, so a dark page never flashes light.
-  @early ~s|<script>try{var t=localStorage.getItem("whittle-assistant-theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>|
+  # In the Mac app (Tauri sets window.isTauri before the page runs) it also marks
+  # the page "in-app": the window has no title bar, so the page makes room for
+  # the window buttons and gives the window somewhere to be dragged from.
+  @early_js ~s|try{var t=localStorage.getItem("whittle-assistant-theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}if(window.isTauri)document.documentElement.classList.add("in-app")|
+  @early "<script>" <> @early_js <> "</script>"
+
+  @doc """
+  The one inline script the pages may run, as the Content-Security-Policy names
+  it. No other inline script runs, so text that ever got onto a page as HTML
+  still couldn't read the key.
+  """
+  def early_hash, do: unquote("'sha256-" <> Base.encode64(:crypto.hash(:sha256, @early_js)) <> "'")
 
   @doc """
   The assistant: a rail, and two spaces, the panels of widgets and the chat.
@@ -34,8 +54,8 @@ defmodule WhittleAssistant.Page do
 
     shell("Whittle Assistant", """
     <div class="a-app">
-      <nav class="a-rail" aria-label="Assistant">
-        <a class="a-brand" href="/" data-view="panel" aria-label="Whittle Assistant, the first panel"><b>Whittle</b><span>assistant</span></a>
+      <nav class="a-rail" aria-label="Assistant" data-tauri-drag-region>
+        <a class="a-brand" href="/" data-view="panel" aria-label="Whittle Assistant, the first panel"><b>Whittle</b></a>
         <a class="a-nav" href="/chat" data-view="chat"#{current(chat)}>#{icon(:chat)}<span>Chat</span></a>
         <p class="a-rail-label" id="panels-label">Panels</p>
         <ul class="a-panels" id="panels" aria-labelledby="panels-label">#{Enum.map_join(board["panels"], &panel_link(&1, !chat and &1["id"] == this["id"]))}</ul>
@@ -47,6 +67,7 @@ defmodule WhittleAssistant.Page do
       </nav>
 
       <main class="a-main">
+        <div class="a-drag" data-tauri-drag-region aria-hidden="true"></div>
         <section id="view-panel" class="a-view" aria-labelledby="panel-title"#{if chat, do: " hidden"}>
           <header class="a-head">
             <div>
@@ -81,7 +102,7 @@ defmodule WhittleAssistant.Page do
       </main>
     </div>
     #{data(%{assistant: Map.put(board, "key", key)})}
-    <script src="/assistant.js" defer></script>
+    <script src="/assistant.js?v=#{@versions.assistant_js}" defer></script>
     """)
   end
 
@@ -96,8 +117,6 @@ defmodule WhittleAssistant.Page do
 
   # Drawn icons, one stroke and size, never glyphs.
   @icons %{
-    panel:
-      ~s(<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>),
     chat: ~s(<path d="M20.5 12a8 8 0 0 1-11.8 7l-4.2 1.2 1.2-4A8 8 0 1 1 20.5 12z"/>),
     plus: ~s(<path d="M12 5v14M5 12h14"/>),
     kit: ~s(<path d="M12 3.5 20.5 8 12 12.5 3.5 8z"/><path d="m3.5 12 8.5 4.5 8.5-4.5"/><path d="m3.5 16 8.5 4.5 8.5-4.5"/>)
@@ -118,8 +137,8 @@ defmodule WhittleAssistant.Page do
     <meta name="color-scheme" content="light dark">
     <title>#{h(title)}</title>
     #{@early}
-    <link rel="stylesheet" href="/kit.css">
-    <script src="/kit.js" defer></script>
+    <link rel="stylesheet" href="/kit.css?v=#{@versions.css}">
+    <script src="/kit.js?v=#{@versions.js}" defer></script>
     </head>
     <body class="a-body">
     #{body}
@@ -128,11 +147,11 @@ defmodule WhittleAssistant.Page do
     """
   end
 
-  def missing(why), do: page("Not found", "/", ~s(<div class="k-head"><h1>Not found</h1><p>#{h(why)}</p></div>))
+  def missing(why), do: page("Not found", ~s(<div class="k-head"><h1>Not found</h1><p>#{h(why)}</p></div>))
 
   @doc "One widget on a page of its own."
   def widget(widget, key) do
-    page(widget["title"], "/", """
+    page(widget["title"], """
     <div class="k-head">
       <h1>#{h(widget["title"])}</h1>
       <p>Asks <b>#{h(widget["model"])}</b>, on this Mac.</p>
@@ -169,7 +188,7 @@ defmodule WhittleAssistant.Page do
         ~s(<section class="k-gallery-item"><h2>#{h(item.name)}</h2><p>#{h(item.about)}</p><div id="ex-#{i}" class="k-root"></div></section>)
       end)
 
-    page("Components", "/", """
+    page("Components", """
     <div class="k-head"><h1>Components</h1><p>What widgets and the chat's answers are built from. See them as data: <code>whittle-assistant widget components</code></p></div>
     <div class="k-gallery">#{body}</div>
     #{data(%{gallery: items})}
@@ -180,12 +199,7 @@ defmodule WhittleAssistant.Page do
   defp data(value),
     do: ~s(<script type="application/json" id="kit-data">#{value |> JSON.encode!() |> String.replace("<", "\\u003c")}</script>)
 
-  defp page(title, back, body) do
-    crumb =
-      if back,
-        do: ~s(<p class="k-crumb"><a href="#{back}">Whittle Assistant</a></p>),
-        else: ~s(<p class="k-crumb"><b>Whittle Assistant</b></p>)
-
+  defp page(title, body) do
     """
     <!doctype html>
     <html lang="en">
@@ -195,11 +209,11 @@ defmodule WhittleAssistant.Page do
     <meta name="color-scheme" content="light dark">
     <title>#{h(title)} · Whittle</title>
     #{@early}
-    <link rel="stylesheet" href="/kit.css">
-    <script src="/kit.js" defer></script>
+    <link rel="stylesheet" href="/kit.css?v=#{@versions.css}">
+    <script src="/kit.js?v=#{@versions.js}" defer></script>
     </head>
     <body><main>
-    <div class="k-top">#{crumb}<div data-kit-theme></div></div>
+    <div class="k-top"><p class="k-crumb"><a href="/">Whittle Assistant</a></p><div data-kit-theme></div></div>
     #{body}
     </main></body>
     </html>
