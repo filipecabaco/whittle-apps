@@ -20,7 +20,7 @@ defmodule WhittleAssistant.Whittle do
 
     case Task.yield(task, @timeout) || Task.shutdown(task, :brutal_kill) do
       {:ok, {:error, why}} -> {:error, why}
-      {:ok, {out, 0}} -> decode(out)
+      {:ok, {out, 0}} -> out |> decode() |> WhittleAssistant.Design.shape()
       {:ok, {out, _}} -> {:error, said(out, "Whittle stopped without saying why.")}
       nil -> {:error, "Whittle took longer than two minutes, so it was stopped."}
     end

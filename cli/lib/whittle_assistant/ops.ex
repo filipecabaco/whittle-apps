@@ -67,7 +67,8 @@ defmodule WhittleAssistant.Ops do
   def ask(text, panel \\ nil) do
     with true <- about?(text) and added?(),
          {:ok, %{"answer" => answer}} when is_binary(answer) <- Whittle.run(["run", "--json", "--model", @model, "--", text]),
-         {:ok, %{"do" => what} = action} when what != "none" <- decode(answer) do
+         {:ok, %{"do" => what} = action} when what != "none" <- decode(answer),
+         true <- meant?(text, action) do
       case act(action, panel) do
         {:ok, reply} -> reply
         {:error, why} -> %{"kind" => "answer", "text" => why}
@@ -75,6 +76,14 @@ defmodule WhittleAssistant.Ops do
     else
       _ -> nil
     end
+  end
+
+  # A message that only names a widget, such as "battery and storage" with a widget of
+  # that name, may just be a question. It's an action only if the model's acts on a
+  # widget that's there; anything else is answered as a question.
+  defp meant?(text, action) do
+    Regex.match?(@words, text) or
+      (is_binary(action["widget"]) and Enum.any?(Widgets.list(), &(&1["name"] == action["widget"] or norm(to_string(&1["title"])) == norm(action["widget"]))))
   end
 
   defp decode(answer) do

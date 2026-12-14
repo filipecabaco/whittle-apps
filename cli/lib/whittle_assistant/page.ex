@@ -57,11 +57,13 @@ defmodule WhittleAssistant.Page do
       <nav class="a-rail" aria-label="Assistant" data-tauri-drag-region>
         <a class="a-brand" href="/" data-view="panel" aria-label="Whittle Assistant, the first panel"><b>Whittle</b></a>
         <a class="a-nav" href="/chat" data-view="chat"#{current(chat)}>#{icon(:chat)}<span>Chat</span></a>
+        <a class="a-nav a-phone" href="/" data-view="panel" data-tab="panels"#{current(!chat)}>#{icon(:panels)}<span>Panels</span></a>
         <p class="a-rail-label" id="panels-label">Panels</p>
         <ul class="a-panels" id="panels" aria-labelledby="panels-label">#{Enum.map_join(board["panels"], &panel_link(&1, !chat and &1["id"] == this["id"]))}</ul>
         <button type="button" class="a-nav a-add" id="add-panel">#{icon(:plus)}<span>New panel</span></button>
         <div class="a-rail-end">
-          <a class="a-nav" href="/kit">#{icon(:kit)}<span>Components</span></a>
+          #{Enum.map_join(WhittleAssistant.links(), &link/1)}
+          #{if WhittleAssistant.components?(), do: ~s(<a class="a-nav" href="/kit">#{icon(:kit)}<span>Components</span></a>), else: ""}
           <div class="a-rail-theme" data-kit-theme></div>
         </div>
       </nav>
@@ -69,10 +71,11 @@ defmodule WhittleAssistant.Page do
       <main class="a-main">
         <div class="a-drag" data-tauri-drag-region aria-hidden="true"></div>
         <section id="view-panel" class="a-view" aria-labelledby="panel-title"#{if chat, do: " hidden"}>
+          <nav class="a-switch" id="switch" aria-label="Panels"></nav>
           <header class="a-head">
             <div>
               <h1 id="panel-title">#{h(this["name"])}</h1>
-              <p class="a-sub" id="panel-sub">Widgets that each ask one of Whittle's models on this Mac.</p>
+              <p class="a-sub" id="panel-sub">Widgets that each ask one of Whittle's models on #{h(WhittleAssistant.place())}.</p>
             </div>
             <div class="a-actions">
               <button type="button" class="k-button outline" id="edit" aria-pressed="false">Edit</button>
@@ -94,17 +97,21 @@ defmodule WhittleAssistant.Page do
           <div id="log" class="a-log" role="log" aria-live="polite"></div>
           <form id="say" class="a-say">
             <label for="text" class="a-hidden">Ask Whittle, or describe a widget</label>
-            <textarea id="text" class="k-textarea" rows="1" placeholder="Ask anything, or: make a widget that shows my containers" autocomplete="off"></textarea>
+            <textarea id="text" class="k-textarea" rows="1" placeholder="Ask anything, or make a widget" autocomplete="off"></textarea>
             <button class="k-button" type="submit">Send</button>
             <p class="k-meta a-hint"><kbd class="k-kbd">Return</kbd> sends, <kbd class="k-kbd">Shift</kbd> <kbd class="k-kbd">Return</kbd> starts a new line, <kbd class="k-kbd">@name</kbd> changes a widget.</p>
           </form>
         </section>
       </main>
     </div>
-    #{data(%{assistant: Map.put(board, "key", key)})}
+    #{data(%{assistant: Map.merge(board, %{"key" => key, "place" => WhittleAssistant.place(), "starts" => WhittleAssistant.starts()})})}
     <script src="/assistant.js?v=#{@versions.assistant_js}" defer></script>
     """)
   end
+
+  # A page the app that holds the assistant adds to the rail, such as the iPhone app's Models.
+  defp link(%{href: href, label: label} = l),
+    do: ~s(<a class="a-nav" href="#{h(href)}"><svg class="a-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">#{l[:icon] || ""}</svg><span>#{h(label)}</span></a>)
 
   defp panel_link(p, here) do
     count = if p["count"] > 0, do: ~s(<span class="a-count">#{p["count"]}</span>), else: ""
@@ -118,6 +125,7 @@ defmodule WhittleAssistant.Page do
   # Drawn icons, one stroke and size, never glyphs.
   @icons %{
     chat: ~s(<path d="M20.5 12a8 8 0 0 1-11.8 7l-4.2 1.2 1.2-4A8 8 0 1 1 20.5 12z"/>),
+    panels: ~s(<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>),
     plus: ~s(<path d="M12 5v14M5 12h14"/>),
     kit: ~s(<path d="M12 3.5 20.5 8 12 12.5 3.5 8z"/><path d="m3.5 12 8.5 4.5 8.5-4.5"/><path d="m3.5 16 8.5 4.5 8.5-4.5"/>)
   }
@@ -154,7 +162,7 @@ defmodule WhittleAssistant.Page do
     page(widget["title"], """
     <div class="k-head">
       <h1>#{h(widget["title"])}</h1>
-      <p>Asks <b>#{h(widget["model"])}</b>, on this Mac.</p>
+      <p>Asks <b>#{h(widget["model"])}</b>, on #{h(WhittleAssistant.place())}.</p>
     </div>
     <div id="app" class="k-root"></div>
     #{data(%{app: widget, key: key})}

@@ -4,6 +4,8 @@
   "use strict";
 
   const $ = (id) => document.getElementById(id);
+  // On a touch screen, focusing a field opens the keyboard over the page: only on a tap.
+  const touch = matchMedia("(pointer: coarse)").matches;
   // kit.js runs first: both are deferred, and it comes earlier on the page.
   const { el } = WhittleKit;
   const button = (label, cls, onclick, extra = {}) => {
@@ -15,6 +17,9 @@
   };
 
   let key, sizes;
+  // Where the models run, and what to offer on an empty panel or chat. The iPhone app sets its own.
+  let place = "this Mac";
+  let starts = ["battery and disk", "the time in Tokyo and Lisbon", "which docker containers are running"];
   let panel = { id: "main", name: "Main" };
   let panels = [];
   let widgets = [];
@@ -55,15 +60,19 @@
     view = to;
     $("view-panel").hidden = view !== "panel";
     $("view-chat").hidden = view !== "chat";
+    const pane = $(view === "chat" ? "view-chat" : "view-panel");
+    if (!still()) pane.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: "ease-out" });
     drawRail();
     document.title = view === "chat" ? "Chat · Whittle Assistant" : `${panel.name} · Whittle Assistant`;
     const path = view === "chat" ? "/chat" : at(panel.id);
     if (push && location.pathname !== path) history.pushState(null, "", path);
-    if (view === "chat") { $("log").scrollTop = $("log").scrollHeight; $("text").focus(); }
+    if (view === "chat") { $("log").scrollTop = $("log").scrollHeight; if (!touch) $("text").focus(); }
   }
 
   // Shows a panel, fetched again, in place of the one shown.
   async function open(id, { push = true, highlight } = {}) {
+    const was = panels.findIndex((p) => p.id === panel.id), now = panels.findIndex((p) => p.id === id);
+    const side = view === "panel" && was !== now && was >= 0 && now >= 0 ? (now > was ? 1 : -1) : 0;
     try {
       take(await api("GET", `/api/panels/${encodeURIComponent(id)}`));
     } catch (error) {
@@ -75,6 +84,7 @@
     setEditing();
     go("panel", { push });
     drawPanel();
+    if (side && !still()) $("panel").animate([{ transform: `translateX(${side * 28}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 260, easing: EASE });
     refreshPins();
     if (highlight) mark(highlight);
   }
@@ -110,11 +120,26 @@
     const chat = document.querySelector('.a-rail [data-view="chat"]');
     if (view === "chat") chat.setAttribute("aria-current", "page");
     else chat.removeAttribute("aria-current");
+    // On a phone the tab bar has one Panels tab, and the panels are chosen at the top of it.
+    const tab = document.querySelector('.a-rail [data-tab="panels"]');
+    if (tab) { if (view === "panel") tab.setAttribute("aria-current", "page"); else tab.removeAttribute("aria-current"); }
+    const sw = $("switch");
+    if (sw) {
+      const add = button("New panel", "ghost a-chip", () => addPanel(add));
+      add.id = "add-panel-here";
+      sw.replaceChildren(...panels.map((p) => {
+        const b = button(p.name, `outline a-chip`, () => open(p.id));
+        b.dataset.panel = p.id;
+        if (p.id === panel.id) b.setAttribute("aria-current", "true");
+        if (touch) holdChip(b, p);
+        return b;
+      }), add);
+    }
   }
 
   // A new panel, named in the rail where it will be.
-  function addPanel() {
-    const add = $("add-panel");
+  function addPanel(from) {
+    const add = from instanceof HTMLElement ? from : $("add-panel");
     const form = el("form", "a-add-form");
     const input = el("input", "k-input");
     input.placeholder = "Name, such as Work";
@@ -164,8 +189,8 @@
 
     $("panel-title").textContent = panel.name;
     $("panel-sub").textContent = widgets.length
-      ? `${visible.length} ${visible.length === 1 ? "widget" : "widgets"}${widgets.length > visible.length ? `, ${widgets.length - visible.length} hidden` : ""}, each asking one of Whittle's models on this Mac.`
-      : "Widgets that each ask one of Whittle's models on this Mac.";
+      ? `${visible.length} ${visible.length === 1 ? "widget" : "widgets"}${widgets.length > visible.length ? `, ${widgets.length - visible.length} hidden` : ""}, each asking one of Whittle's models on ${place}.`
+      : `Widgets that each ask one of Whittle's models on ${place}.`;
 
     $("panel").replaceChildren(...(editing ? [settings()] : []), ...(list.length ? list.map(card) : [empty()]));
   }
@@ -173,9 +198,9 @@
   // What an empty panel offers: a few widgets to make right here, or the chat.
   function empty() {
     const n = el("div", "a-empty");
-    n.append(el("h2", "a-empty-title", `Nothing on ${panel.name} yet`), el("p", "a-empty-text", "A widget asks one of Whittle's models on this Mac and shows the answer, again every so often. Start with one of these, or describe your own."));
+    n.append(el("h2", "a-empty-title", `Nothing on ${panel.name} yet`), el("p", "a-empty-text", `A widget asks one of Whittle's models on ${place} and shows the answer, again every so often. Start with one of these, or describe your own.`));
     const row = el("div", "a-starts");
-    ["battery and disk", "the time in Tokyo and Lisbon", "which docker containers are running"].forEach((s) => {
+    starts.slice(0, 8).forEach((s) => {
       const b = button(s, "outline a-start", () => make(s, b));
       row.append(b);
     });
@@ -245,6 +270,13 @@
       n.ondragover = (e) => { e.preventDefault(); n.classList.add("a-over"); };
       n.ondragleave = () => n.classList.remove("a-over");
       n.ondrop = (e) => { e.preventDefault(); n.classList.remove("a-over"); move(e.dataTransfer.getData("text/plain"), w.name); };
+      // By touch, from the grip in its corner: onto another widget to go there, or onto a panel's chip to move to it.
+      const grip = button("", "ghost k-icon-button a-grip", null, { "aria-label": `Drag ${w.title}`, title: "Drag to move" });
+      grip.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
+      grip.onpointerdown = (e) => touchDrag(e, n, w);
+      n.querySelector(".a-widget-head").append(grip);
+    } else if (touch) {
+      hold(n, w);
     }
     return n;
   }
@@ -338,17 +370,303 @@
     return n;
   }
 
-  async function removePanel() {
+  async function removePanel({ asked = false } = {}) {
     const to = panels.find((p) => p.id !== panel.id);
     const first = panels[0].id === panel.id ? to : panels[0];
     const what = widgets.length ? ` Its ${widgets.length === 1 ? "widget moves" : `${widgets.length} widgets move`} to ${first.name}.` : "";
-    if (!confirm(`Remove ${panel.name}?${what}`)) return;
+    if (!asked && !(await sure(`Remove ${panel.name}?`, what.trim(), "Remove"))) return;
     try {
       const reply = await api("DELETE", `/api/panels/${encodeURIComponent(panel.id)}`);
       await open(reply.panels[0].id);
     } catch (error) {
       notice(error.message);
     }
+  }
+
+  // ---- By touch: hold a widget to lift it, then drag it or let go for its actions ----
+
+  const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const EASE = "cubic-bezier(0.16, 1, 0.3, 1)";
+  let holding = false;
+
+  // Moves what changed place smoothly instead of jumping: where each was, the change, then from there to here.
+  function flip(nodes, change) {
+    const before = new Map(nodes.map((x) => [x, x.getBoundingClientRect()]));
+    change();
+    if (still()) return;
+    nodes.forEach((x) => {
+      const a = before.get(x), b = x.getBoundingClientRect();
+      const dx = a.left - b.left, dy = a.top - b.top;
+      if (dx || dy) x.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 260, easing: EASE });
+    });
+  }
+
+  // Holding a widget a moment lifts it. Moving then drags it: over other widgets they make room,
+  // over a panel's name it goes to that panel. Letting go without moving opens its actions.
+  function hold(n, w) {
+    let timer = null, from = null, lifted = false, drag = null;
+    const reset = () => { clearTimeout(timer); timer = null; };
+    n.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1 || e.target.closest("button, a, select, input")) return;
+      const t = e.touches[0];
+      from = { x: t.clientX, y: t.clientY };
+      timer = setTimeout(() => {
+        timer = null;
+        lifted = holding = true;
+        n.classList.add("a-held");
+        $("panel").classList.add("a-holding");
+      }, 380);
+    }, { passive: true });
+    n.addEventListener("touchmove", (e) => {
+      const t = e.touches[0];
+      const moved = Math.hypot(t.clientX - from.x, t.clientY - from.y);
+      if (timer && moved > 8) return reset();
+      if (!lifted) return;
+      e.preventDefault();
+      if (!drag && moved > 6) drag = startDrag(n, w, from);
+      drag?.move(t.clientX, t.clientY);
+    }, { passive: false });
+    const end = (e) => {
+      reset();
+      if (!lifted) return;
+      lifted = false;
+      $("panel").classList.remove("a-holding");
+      n.classList.remove("a-held");
+      if (drag) { const d = drag; drag = null; d.drop(e.type === "touchcancel"); }
+      else if (e.type !== "touchcancel") widgetSheet(w);
+      setTimeout(() => { holding = false; }, 50);
+    };
+    n.addEventListener("touchend", end);
+    n.addEventListener("touchcancel", end);
+    n.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
+
+  function startDrag(n, w, from) {
+    const grid = $("panel");
+    const others = () => [...grid.querySelectorAll(".a-widget")].filter((x) => x !== n);
+    const first = n.getBoundingClientRect();
+    const grab = { x: from.x - first.left, y: from.y - first.top };
+    let tx = 0, ty = 0, chip = null;
+    n.classList.add("a-dragging");
+
+    const place = (x, y) => {
+      const r = n.getBoundingClientRect();
+      tx = x - grab.x - (r.left - tx);
+      ty = y - grab.y - (r.top - ty);
+      n.style.transform = `translate(${tx}px, ${ty}px) scale(1.03)`;
+    };
+    const under = (x, y) => {
+      n.style.visibility = "hidden";
+      const hit = document.elementFromPoint(x, y);
+      n.style.visibility = "";
+      return hit?.closest(".a-widget, .a-chip[data-panel]");
+    };
+
+    return {
+      move(x, y) {
+        const t = under(x, y);
+        const to = t?.dataset.panel && t.dataset.panel !== panel.id ? t : null;
+        if (chip !== to) { chip?.classList.remove("a-over"); chip = to; chip?.classList.add("a-over"); }
+        n.classList.toggle("a-leaving", !!chip);
+        if (t && t.classList.contains("a-widget") && t !== n) {
+          const box = t.getBoundingClientRect();
+          const after = y > box.top + box.height / 2;
+          if ((after ? t.nextElementSibling : t.previousElementSibling) !== n)
+            flip(others(), () => (after ? t.after(n) : t.before(n)));
+        }
+        place(x, y);
+        // Near the top or bottom, the panel scrolls with the finger.
+        if (y < 90) scrollBy(0, -12);
+        else if (y > innerHeight - 140) scrollBy(0, 12);
+      },
+      async drop(cancelled) {
+        n.classList.remove("a-dragging", "a-leaving");
+        const to = chip;
+        chip?.classList.remove("a-over");
+        if (to && !cancelled) {
+          const c = to.getBoundingClientRect(), r = n.getBoundingClientRect();
+          const dx = c.left + c.width / 2 - (r.left + r.width / 2), dy = c.top + c.height / 2 - (r.top + r.height / 2);
+          const go = still() ? null : n.animate([{ transform: n.style.transform, opacity: 1 }, { transform: `translate(${tx + dx}px, ${ty + dy}px) scale(.2)`, opacity: 0 }], { duration: 240, easing: "ease-in", fill: "forwards" });
+          if (go) await go.finished.catch(() => {});
+          return moveTo(w, to.dataset.panel);
+        }
+        const settle = still() ? null : n.animate([{ transform: n.style.transform }, { transform: "none" }], { duration: 220, easing: EASE });
+        n.style.transform = "";
+        if (settle) await settle.finished.catch(() => {});
+        const order = [...grid.querySelectorAll(".a-widget")].map((x) => x.dataset.name);
+        const hidden = widgets.filter((x) => x.hidden).map((x) => x.name);
+        if (cancelled || order.join() === widgets.filter((x) => !x.hidden).map((x) => x.name).join()) return;
+        await save({ order: [...order, ...hidden] });
+      },
+    };
+  }
+
+  // A sheet from the bottom of the screen, the phone's way of offering actions. Resolves when it's gone.
+  function sheet(title, fill) {
+    const back = el("div", "a-sheet-back");
+    const s = el("div", "a-sheet");
+    s.setAttribute("role", "dialog");
+    s.setAttribute("aria-modal", "true");
+    s.setAttribute("aria-label", title);
+    s.append(el("div", "a-sheet-handle"), el("h2", "a-sheet-title", title));
+    let closed;
+    const done = new Promise((r) => { closed = r; });
+    const close = async () => {
+      if (!s.isConnected) return;
+      s.classList.add("a-out");
+      back.classList.add("a-out");
+      await new Promise((r) => setTimeout(r, still() ? 0 : 180));
+      back.remove();
+      closed();
+    };
+    fill(s, close);
+    s.append(button("Cancel", "ghost a-sheet-cancel", close));
+    back.onclick = (e) => { if (e.target === back) close(); };
+    back.append(s);
+    document.body.append(back);
+    // Swiping it down closes it.
+    let y0 = null;
+    s.addEventListener("touchstart", (e) => { y0 = e.touches[0].clientY; }, { passive: true });
+    s.addEventListener("touchmove", (e) => {
+      const dy = e.touches[0].clientY - y0;
+      if (dy > 0) s.style.transform = `translateY(${dy}px)`;
+    }, { passive: true });
+    s.addEventListener("touchend", (e) => {
+      const dy = e.changedTouches[0].clientY - y0;
+      s.style.transform = "";
+      if (dy > 80) close();
+    });
+    return { close, done };
+  }
+
+  // A row in a sheet: a full-width button, red for removing.
+  const row = (label, onclick, cls = "") => button(label, `ghost a-sheet-row ${cls}`, onclick);
+
+  // A row that asks once more before it does something that can't be undone.
+  function sureRow(label, ask, act) {
+    const b = row(label, () => {
+      if (b.dataset.sure) return act();
+      b.dataset.sure = "1";
+      b.textContent = ask;
+      b.classList.add("a-sure-row");
+    }, "a-danger");
+    return b;
+  }
+
+  function widgetSheet(w) {
+    sheet(w.title, (s, close) => {
+      if (w.block === "board") {
+        const often = [[60, "1 min"], [300, "5 min"], [900, "15 min"], [3600, "1 h"]];
+        if (w.every && !often.some(([t]) => t === w.every)) often.push([w.every, w.every < 60 ? `${w.every} s` : `${Math.round(w.every / 60)} min`]);
+        const seg = el("div", "a-seg");
+        seg.setAttribute("role", "radiogroup");
+        seg.setAttribute("aria-label", "Asks again every");
+        often.sort((a, b) => a[0] - b[0]).forEach(([t, label]) => {
+          const b = button(label, "ghost", async () => {
+            seg.querySelectorAll("button").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
+            await setEvery(w, t);
+          }, { role: "radio", "aria-checked": String(t === w.every) });
+          seg.append(b);
+        });
+        s.append(el("p", "a-sheet-label", "Asks again every"), seg);
+      }
+      s.append(
+        row("Change it in the chat", () => { close(); compose(`@${w.name} `); }),
+        row("Hide it here", () => { close(); toggle(w); }),
+        sureRow("Remove", "Tap again to remove it from every panel", async () => { await close(); await remove(w, { asked: true }); }),
+      );
+    });
+  }
+
+  // Holding a panel's name: rename it, bring back what's hidden on it, or remove it.
+  function holdChip(b, p) {
+    let timer = null;
+    b.addEventListener("touchstart", () => { timer = setTimeout(() => { timer = "fired"; panelSheet(p); }, 450); }, { passive: true });
+    const stop = () => { if (timer !== "fired") clearTimeout(timer); };
+    b.addEventListener("touchmove", stop, { passive: true });
+    b.addEventListener("touchend", (e) => { if (timer === "fired") e.preventDefault(); stop(); timer = null; });
+    b.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
+
+  async function panelSheet(p) {
+    if (p.id !== panel.id) await open(p.id);
+    sheet(panel.name, (s, close) => {
+      const form = el("form", "a-sheet-form");
+      const input = el("input", "k-input");
+      input.value = panel.name;
+      input.maxLength = 40;
+      input.setAttribute("aria-label", "The panel's name");
+      form.append(input, button("Rename", "outline", null, { type: "submit" }));
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const name = input.value.trim();
+        if (name && name !== panel.name) await save({ name });
+        close();
+      };
+      s.append(form);
+      const off = widgets.filter((x) => x.hidden);
+      if (off.length) {
+        s.append(el("p", "a-sheet-label", "Hidden here"));
+        off.forEach((w) => s.append(row(`Show ${w.title}`, () => { close(); toggle(w); })));
+      }
+      if (panels.length > 1) s.append(sureRow("Remove this panel", widgets.length ? `Tap again: its widgets move to ${panels.find((x) => x.id !== panel.id).name}` : "Tap again to remove it", async () => { await close(); await removePanel({ asked: true }); }));
+    });
+  }
+
+  // Swiping across a panel goes to the next or previous one.
+  function swipePanels(area) {
+    let start = null;
+    area.addEventListener("touchstart", (e) => { start = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null; }, { passive: true });
+    area.addEventListener("touchend", (e) => {
+      if (!start || holding || view !== "panel" || editing) return;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - start.x, dy = t.clientY - start.y;
+      start = null;
+      if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.8 || panels.length < 2) return;
+      const i = panels.findIndex((p) => p.id === panel.id);
+      const next = panels[(i + (dx < 0 ? 1 : -1) + panels.length) % panels.length];
+      open(next.id);
+    });
+  }
+
+  // Drags a card by its grip with a mouse-less pointer (HTML drag and drop is mouse-only on phones).
+  function touchDrag(e, n, w) {
+    e.preventDefault();
+    const grip = e.currentTarget;
+    try { grip.setPointerCapture(e.pointerId); } catch {}
+    const start = e.clientY, startX = e.clientX;
+    let over = null;
+    n.classList.add("a-dragging", "a-lifted");
+
+    const under = (x, y) => {
+      n.style.pointerEvents = "none";
+      const hit = document.elementFromPoint(x, y);
+      n.style.pointerEvents = "";
+      return hit?.closest(".a-widget:not(.a-lifted), .a-chip[data-panel]");
+    };
+    const mark = (t) => {
+      if (over === t) return;
+      over?.classList.remove("a-over");
+      over = t;
+      over?.classList.add("a-over");
+    };
+
+    grip.onpointermove = (m) => {
+      n.style.transform = `translate(${m.clientX - startX}px, ${m.clientY - start}px)`;
+      const t = under(m.clientX, m.clientY);
+      mark(t && !(t.dataset.panel === panel.id) ? t : null);
+    };
+    grip.onpointerup = grip.onpointercancel = async (u) => {
+      grip.onpointermove = grip.onpointerup = grip.onpointercancel = null;
+      n.style.transform = "";
+      n.classList.remove("a-dragging", "a-lifted");
+      const t = over;
+      mark(null);
+      if (!t || u.type === "pointercancel") return;
+      if (t.dataset.panel) return moveTo(w, t.dataset.panel);
+      const box = t.getBoundingClientRect();
+      await move(w.name, t.dataset.name, u.clientY > box.top + box.height / 2);
+    };
   }
 
   function setEditing() {
@@ -382,8 +700,8 @@
     await save({ hidden, order: widgets.map((x) => x.name) }, w.name);
   }
 
-  async function remove(w) {
-    if (!confirm(`Remove ${w.title}? It's gone from every panel and from Raycast.`)) return;
+  async function remove(w, { asked = false } = {}) {
+    if (!asked && !(await sure(`Remove ${w.title}?`, "It's gone from every panel.", "Remove"))) return;
     try {
       await api("DELETE", `/api/widgets/${encodeURIComponent(w.name)}`);
       await reload();
@@ -416,6 +734,28 @@
   }
 
   // Something to say about the panel, said where the panel is.
+  // A question drawn in the page: an app's web view (Tauri on iOS) may show no
+  // confirm() at all, and then it answers no. Resolves true for yes.
+  function sure(title, text, yes) {
+    return new Promise((resolve) => {
+      const d = el("dialog", "k-card a-sure");
+      d.setAttribute("aria-labelledby", "sure-title");
+      const h = el("h2", "a-sure-title", title);
+      h.id = "sure-title";
+      d.append(h);
+      if (text) d.append(el("p", "k-meta", text));
+      const row = el("div", "a-sure-actions");
+      const done = (answer) => { d.close(); d.remove(); resolve(answer); };
+      const no = button("Cancel", "ghost", () => done(false));
+      row.append(no, button(yes, "a-danger-fill", () => done(true)));
+      d.append(row);
+      d.addEventListener("cancel", (e) => { e.preventDefault(); done(false); });
+      document.body.append(d);
+      d.showModal();
+      no.focus();
+    });
+  }
+
   function notice(text, tone = "danger") {
     $("view-panel").querySelector(".a-notice")?.remove();
     const n = el("div", `k-alert ${tone} a-notice`);
@@ -460,6 +800,7 @@
       if (foot.childNodes.length) n.append(foot);
     }
 
+    if (keep) n.classList.add("a-arrive");
     $("log").append(n);
     $("log").scrollTop = $("log").scrollHeight;
     if (keep) remember(who, reply);
@@ -477,13 +818,24 @@
     const n = el("div", "a-welcome");
     n.append(
       el("h2", "a-empty-title", "Ask Whittle"),
-      el("p", "a-empty-text", "Each message goes to the smallest model on this Mac that takes it. Lists come back as tables and readings as stats, and you can pin any of them to a panel."),
+      el("p", "a-empty-text", `Each message goes to the smallest model on ${place} that takes it. Lists come back as tables and readings as stats, and you can pin any of them to a panel.`),
     );
     const row = el("div", "a-starts");
-    ["which docker containers are running", "battery and disk", "make a widget that shows the time in Tokyo and Lisbon"].forEach((s) =>
-      row.append(button(s, "outline a-start", () => send(s))),
-    );
     n.append(row);
+    if (starts.length > 8) {
+      // Many ideas: four at a time, a different four each time, and more on a tap.
+      let at = Math.floor(Math.random() * starts.length);
+      const draw = () => {
+        const four = Array.from({ length: 4 }, (_, i) => starts[(at + i) % starts.length]);
+        row.replaceChildren(...four.map((s) => button(s, "outline a-start", () => send(s))));
+        row.append(button("Other ideas", "ghost a-start a-more", () => { at = (at + 4) % starts.length; draw(); }));
+      };
+      draw();
+    } else {
+      (starts.length > 3 ? [...starts.slice(0, 3), `make a widget that shows ${starts[3]}`] : [starts[2], starts[0], `make a widget that shows ${starts[1]}`]).forEach((s) =>
+        row.append(button(s, "outline a-start", () => send(s))),
+      );
+    }
     $("log").replaceChildren(n);
     $("clear").hidden = true;
   }
@@ -593,6 +945,8 @@
     const page = JSON.parse(data.textContent).assistant;
     if (!page) return;
     key = page.key;
+    if (page.place) place = page.place;
+    if (Array.isArray(page.starts) && page.starts.length >= 3) starts = page.starts;
     view = $("view-chat").hidden ? "panel" : "chat";
     show(page);
     restore();
@@ -610,20 +964,33 @@
       if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
       e.preventDefault();
       if (a.dataset.view === "chat") go("chat");
-      else open(a.dataset.panel || panels[0].id);
+      else open(a.dataset.panel || (a.dataset.tab ? panel.id : panels[0].id));
     });
     $("add-panel").onclick = addPanel;
+    if (touch) swipePanels($("view-panel"));
     addEventListener("popstate", () => {
       const p = location.pathname;
       if (p === "/chat") go("chat", { push: false });
       else open(p.startsWith("/p/") ? decodeURIComponent(p.slice(3)) : panels[0].id, { push: false });
     });
 
+    // Back in the app after a while (a phone app is paused when it's not in front):
+    // every widget asks again, rather than showing what it had before.
+    let away = null;
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) { away = Date.now(); return; }
+      if (away && Date.now() - away > 30_000 && !editing && view === "panel") {
+        answers.clear();
+        drawPanel();
+      }
+      away = null;
+    });
+
     $("edit").onclick = () => {
       editing = !editing;
       setEditing();
       drawPanel();
-      if (editing) $("panel-name")?.focus();
+      if (editing && !touch) $("panel-name")?.focus();
     };
     $("new").onclick = () => compose("make a widget that shows ");
     $("clear").onclick = () => {

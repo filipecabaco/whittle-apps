@@ -285,10 +285,20 @@ button.a-nav { width: 100%; border: 0; background: none; font-family: inherit; c
 .a-say .k-button { height: 44px; padding: 0 18px; border-radius: 12px; }
 .a-hint { grid-column: 1 / -1; }
 
+/* Only on a phone: the Panels tab and the row of panels at the top of it. */
+.a-phone, .a-switch { display: none; }
+
 /* Narrower: the rail goes to the bottom of the screen, as a tab bar. */
 @media (max-width: 1100px) {
   .a-grid > .a-widget { grid-column: span var(--cm, 3); }
 }
+.a-grip { display: none; }
+.a-sure { position: fixed; inset: 0; margin: auto; height: fit-content; max-width: min(360px, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--border); color: var(--foreground); }
+.a-sure::backdrop { background: rgba(0, 0, 0, .45); }
+.a-sure-title { margin: 0 0 6px; font-size: 16px; }
+.a-sure-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.k-button.a-danger-fill { background: var(--destructive); color: var(--destructive-foreground, #fff); border-color: var(--destructive); }
+
 @media (max-width: 760px) {
   .a-app { grid-template-columns: 1fr; }
   .a-rail { position: fixed; inset: auto 0 0 0; z-index: 5; height: auto; flex-direction: row; justify-content: flex-start; gap: 0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-right: 0; border-top: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
@@ -300,10 +310,122 @@ button.a-nav { width: 100%; border: 0; background: none; font-family: inherit; c
   .a-name { max-width: 84px; }
   button.a-nav { width: auto; text-align: center; }
   .a-count { display: none; }
-  .a-view { padding: 20px 16px calc(88px + env(safe-area-inset-bottom)); }
-  .a-grid { grid-template-columns: 1fr; }
-  .a-grid > .a-widget { grid-column: 1 / -1; }
+  .a-view { padding: calc(16px + env(safe-area-inset-top)) 16px calc(88px + env(safe-area-inset-bottom)); }
+  .a-head { margin-bottom: 16px; }
+  .a-head h1 { font-size: 22px; }
+  .a-phone { display: flex; }
+  .a-panels { display: none; }
+  .a-switch { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 14px; padding: 2px 16px; }
+  .a-switch .a-add-form { display: block; flex: 0 0 160px; }
+  .a-chip { flex: 0 0 auto; padding: 6px 12px; font-size: 13px; border-radius: 999px; }
+  .a-chip[aria-current] { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+  /* One column, and each widget as tall as what it shows. */
+  .a-grid { grid-template-columns: 1fr; grid-auto-rows: auto; gap: 12px; }
+  .a-grid > .a-widget { grid-column: 1 / -1; grid-row: auto; }
+  .a-widget { padding: 14px 16px; gap: 10px; }
+  .a-widget-body { overflow: visible; }
+  .a-widget .k-stat-value { font-size: clamp(15px, 9cqi, 22px); }
+  #view-panel .a-sub { display: none; }
+  /* The chips already name the panel: its heading is for screen readers only, and the
+     two buttons sit small at the end of the row. */
+  #view-panel .a-head { margin-bottom: 12px; justify-content: flex-end; }
+  #view-panel .a-head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #view-panel .a-actions .k-button { height: 32px; padding: 0 12px; font-size: 13px; }
+  /* A card is its title and its answer. Which model answers and how often are in Edit;
+     the refresh button sits small in the corner. */
+  .a-widget { position: relative; }
+  .a-widget-head { padding-right: 36px; }
+  .a-widget-head .k-badge { display: none; }
+  .a-widget-body > .k-stack.row:first-child { position: absolute; top: 8px; right: 6px; }
+  .a-widget-body > .k-stack.row:first-child > :not(button) { display: none; }
+  .a-widget-body > .k-stack.row:first-child .k-icon-button { width: 32px; height: 32px; color: var(--muted-foreground); }
+  .a-widget .k-tabs-list { display: none; }
+  /* Editing on a phone: one column, so no sizes, and each card folds to its title and its tools. */
+  .a-tools select[aria-label^="How many columns"], .a-tools select[aria-label^="How many rows"] { display: none; }
+  .a-editing .a-widget-body { display: none; }
+  .a-editing .a-grid > .a-widget { min-height: 0; cursor: default; }
+  .a-tools { border-bottom: 0; padding-bottom: 0; }
+  /* Dragging by the grip moves a card, onto another card or a panel's chip, so the move buttons go. */
+  .a-tools button[aria-label$=" earlier"], .a-tools button[aria-label$=" later"], .a-tools select[aria-label$=" to another panel"] { display: none; }
+  .a-editing .a-widget { padding: 12px 14px; gap: 6px; }
+  .a-editing .a-widget-head { align-items: center; }
+  .a-tools { gap: 4px; }
+  .a-tools .k-button { padding: 0 10px; height: 34px; font-size: 14px; }
+  .a-tools .k-select { height: 34px; font-size: 14px; }
+  /* Editing starts by holding a widget: the button shows only as Done. */
+  #edit[aria-pressed="false"] { display: none; }
+  .a-widget { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .a-grip { display: inline-flex; margin-left: auto; width: 40px; height: 40px; touch-action: none; color: var(--muted-foreground); }
+  .a-lifted { position: relative; z-index: 4; box-shadow: 0 12px 28px rgba(0, 0, 0, .28); transition: box-shadow .15s ease-out; }
+  .a-chip.a-over { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+
+  /* The tab names the chat; the welcome is its suggestions. */
+  #view-chat .a-head { margin-bottom: 0; justify-content: flex-end; min-height: 0; }
+  #view-chat .a-head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .a-welcome .a-empty-text { display: none; }
+  /* Messages sit just above the box, where the thumb is, and readings side by side. */
+  .a-log > :first-child { margin-top: auto; }
+  .a-welcome { padding-top: 0; }
+  .a-log { gap: 16px; }
+  .a-msg .k-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .a-msg .k-stat { padding: 12px 14px; }
+  .a-msg .k-stat-value { font-size: 20px; }
+  .a-more { color: var(--muted-foreground); }
   .a-chat:not([hidden]) { height: calc(100dvh - 66px - env(safe-area-inset-bottom)); padding-bottom: 0; }
   .a-hint { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .a-widget { transition: none; } }
+
+/* ---- By touch: hold to lift, drag to move, a sheet of actions, and motion that explains each ---- */
+@media (pointer: coarse) {
+  #edit { display: none !important; }
+  .a-widget { transition: transform .18s cubic-bezier(0.16, 1, 0.3, 1), opacity .2s ease-out, box-shadow .2s ease-out; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .a-widget:active:not(.a-held):not(.a-dragging) { transform: scale(.985); }
+  .a-held { transform: scale(1.03); box-shadow: 0 14px 32px rgba(0, 0, 0, .16), 0 2px 6px rgba(0, 0, 0, .08); position: relative; z-index: 3; }
+  .a-holding > .a-widget:not(.a-held) { opacity: .55; }
+  .a-dragging { transition: opacity .15s ease-out; box-shadow: 0 18px 40px rgba(0, 0, 0, .2), 0 3px 8px rgba(0, 0, 0, .1); z-index: 5; will-change: transform; }
+  .a-dragging.a-leaving { opacity: .75; }
+  .a-holding:has(.a-dragging) > .a-widget:not(.a-leaving) { opacity: 1; }
+  .a-chip { transition: background-color .18s ease-out, color .18s ease-out, transform .18s cubic-bezier(0.16, 1, 0.3, 1); }
+  .a-chip.a-over { transform: scale(1.08); background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+}
+
+.a-sheet-back { position: fixed; inset: 0; z-index: 50; background: rgba(20, 16, 12, .34); display: flex; align-items: flex-end; animation: a-fade .22s ease-out both; }
+.a-sheet {
+  width: 100%; max-width: 560px; margin: 0 auto; background: var(--card); color: var(--card-foreground);
+  border-radius: 16px 16px 0 0; padding: 8px 16px calc(12px + env(safe-area-inset-bottom));
+  box-shadow: 0 -8px 30px rgba(0, 0, 0, .14); animation: a-rise .32s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transition: transform .18s ease-out; max-height: 85vh; overflow-y: auto;
+}
+.a-sheet-handle { width: 36px; height: 5px; border-radius: 3px; background: var(--border); margin: 0 auto 10px; }
+.a-sheet-title { font-size: 15px; font-weight: 600; color: var(--muted-foreground); text-align: center; margin: 0 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.a-sheet-label { font-size: 13px; color: var(--muted-foreground); margin: 12px 4px 6px; }
+.a-sheet .k-button.a-sheet-row { display: flex; width: 100%; justify-content: flex-start; height: 50px; font-size: 17px; font-weight: 400; border-radius: 0; border-top: 1px solid var(--border); padding: 0 4px; }
+.a-sheet .a-sheet-row:first-of-type { border-top: 0; }
+.a-sheet .a-sure-row { font-weight: 600; }
+.a-sheet .k-button.a-sheet-cancel { display: flex; width: 100%; height: 50px; margin-top: 10px; font-size: 17px; font-weight: 600; background: var(--muted); border-radius: 12px; }
+.a-seg { display: flex; gap: 2px; padding: 2px; background: var(--muted); border-radius: 10px; margin-bottom: 8px; }
+.a-seg .k-button { flex: 1; height: 36px; padding: 0; font-size: 14px; border-radius: 8px; color: var(--foreground); }
+.a-seg .k-button[aria-checked="true"] { background: var(--card); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); font-weight: 600; }
+.a-sheet-form { display: flex; gap: 8px; margin-bottom: 8px; }
+.a-sheet-form .k-input { flex: 1; height: 44px; font-size: 17px; }
+.a-sheet-form .k-button { height: 44px; }
+.a-sheet.a-out { animation: a-sink .18s ease-in both; }
+.a-sheet-back.a-out { animation: a-fade-out .18s ease-in both; }
+
+/* A message arrives from below; an answer fades in where its skeleton was. */
+.a-arrive { animation: a-up .24s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.a-widget-body > :not(.k-stack):not(.k-skeleton) { animation: a-fade .22s ease-out both; }
+
+@keyframes a-fade { from { opacity: 0; } }
+@keyframes a-fade-out { to { opacity: 0; } }
+@keyframes a-rise { from { transform: translateY(100%); } }
+@keyframes a-sink { to { transform: translateY(100%); } }
+@keyframes a-up { from { opacity: 0; transform: translateY(10px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .a-sheet, .a-sheet.a-out { animation-name: a-fade; }
+  .a-arrive { animation-name: a-fade; }
+  .a-widget, .a-chip { transition: opacity .2s ease-out; }
+  .a-held, .a-chip.a-over { transform: none; }
+}

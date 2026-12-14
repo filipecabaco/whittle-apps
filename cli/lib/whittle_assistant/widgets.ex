@@ -55,7 +55,7 @@ defmodule WhittleAssistant.Widgets do
         "model" => model,
         "kind" => kind,
         "block" => block,
-        "every" => if(block == "board", do: max(opts[:every] || 30, 5)),
+        "every" => if(block == "board", do: max(opts[:every] || WhittleAssistant.every(), 5)),
         "made" => Date.to_iso8601(Date.utc_today())
       }
 
@@ -333,13 +333,23 @@ defmodule WhittleAssistant.Widgets do
     with {:ok, body} <- File.read(file), {:ok, %{"name" => _, "block" => block} = app} when block in @blocks <- JSON.decode(body) do
       # An app made before views, or one whose view was edited by hand into something the kit can't draw, gets its block's.
       case app["view"] && Kit.check(app["view"]) do
-        :ok -> {:ok, app}
+        :ok -> {:ok, Map.update!(app, "view", &readings/1)}
         _ -> {:ok, Map.put(app, "view", Kit.view(block, app))}
       end
     else
       _ -> :error
     end
   end
+
+  # A reading shown by its tag alone, from before readings had a main value and a
+  # detail: the same stat, with both.
+  @old_stat %{"label" => "{{row.title}}", "value" => "{{row.tag}}"}
+  @new_stat %{"label" => "{{row.title}}", "value" => "{{row.main}}", "hint" => "{{row.detail}}"}
+
+  defp readings(%{"type" => "stat", "props" => @old_stat} = node), do: %{node | "props" => @new_stat}
+  defp readings(%{"children" => children} = node) when is_list(children), do: %{node | "children" => readings(children)}
+  defp readings(nodes) when is_list(nodes), do: Enum.map(nodes, &readings/1)
+  defp readings(node), do: node
 
   defp save(app) do
     WhittleAssistant.write!(path(app["name"]), JSON.encode!(app))

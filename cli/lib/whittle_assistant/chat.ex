@@ -37,8 +37,9 @@ defmodule WhittleAssistant.Chat do
       text == "" -> {:error, "Type something first."}
       byte_size(text) > @input -> {:error, "That's too long. Keep it under #{@input} characters."}
       match = Regex.run(~r/^@([a-z0-9][a-z0-9-]{0,39})\s+(.+)$/s, text) -> edit(Enum.at(match, 1), Enum.at(match, 2))
-      reply = Ops.ask(text, panel) -> {:ok, reply}
+      # Asking for a widget is plain from the words; the assistant model is for everything else about panels.
       description = widget_request(text) -> make(description, panel)
+      reply = Ops.ask(text, panel) -> {:ok, reply}
       true -> answer(text, history)
     end
   end

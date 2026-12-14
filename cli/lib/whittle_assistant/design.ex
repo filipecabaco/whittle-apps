@@ -33,6 +33,29 @@ defmodule WhittleAssistant.Design do
   def board(_, _), do: nil
 
   @doc """
+  Each reading in a `whittle run --json` answer (a row of Name and Value) with
+  its value in two: `main`, before the first comma, to show large, and `detail`,
+  the rest, to show under it. "40%, charging" is 40% and charging. A row with no
+  short tag gets `main` as its tag, so a widget made before shows it too.
+  """
+  def shape({:ok, %{"view" => %{"rows" => rows} = view} = answer}) when is_list(rows),
+    do: {:ok, %{answer | "view" => %{view | "rows" => Enum.map(rows, &shape_row/1)}}}
+
+  def shape(other), do: other
+
+  defp shape_row(%{"fields" => [["Name", _], ["Value", value]]} = row) when is_binary(value) do
+    {main, detail} =
+      case String.split(value, ", ", parts: 2) do
+        [main, detail] -> {main, detail}
+        [main] -> {main, nil}
+      end
+
+    row |> Map.put("main", main) |> Map.put("detail", detail) |> Map.update("tag", main, &(&1 || main))
+  end
+
+  defp shape_row(row), do: row
+
+  @doc """
   A tree for one answer in the chat: readings as stats, a list as a table, both
   filled from `result`, and anything else (text, an error, a question, a change
   to agree to) as Whittle gave it.
@@ -56,7 +79,7 @@ defmodule WhittleAssistant.Design do
         %{
           "each" => "result.view.rows",
           "as" => "row",
-          "children" => [%{"type" => "stat", "props" => %{"label" => "{{row.title}}", "value" => "{{row.tag}}"}}]
+          "children" => [%{"type" => "stat", "props" => %{"label" => "{{row.title}}", "value" => "{{row.main}}", "hint" => "{{row.detail}}"}}]
         }
       ]
     }
