@@ -111,7 +111,8 @@ defmodule WhittleAssistant.Page do
 
   # A page the app that holds the assistant adds to the rail, such as the iPhone app's Models.
   defp link(%{href: href, label: label} = l),
-    do: ~s(<a class="a-nav" href="#{h(href)}"><svg class="a-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">#{l[:icon] || ""}</svg><span>#{h(label)}</span></a>)
+    do:
+      ~s(<a class="a-nav" href="#{h(href)}"><svg class="a-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">#{l[:icon] || ""}</svg><span>#{h(label)}</span></a>)
 
   defp panel_link(p, here) do
     count = if p["count"] > 0, do: ~s(<span class="a-count">#{p["count"]}</span>), else: ""
@@ -125,7 +126,8 @@ defmodule WhittleAssistant.Page do
   # Drawn icons, one stroke and size, never glyphs.
   @icons %{
     chat: ~s(<path d="M20.5 12a8 8 0 0 1-11.8 7l-4.2 1.2 1.2-4A8 8 0 1 1 20.5 12z"/>),
-    panels: ~s(<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>),
+    panels:
+      ~s(<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>),
     plus: ~s(<path d="M12 5v14M5 12h14"/>),
     kit: ~s(<path d="M12 3.5 20.5 8 12 12.5 3.5 8z"/><path d="m3.5 12 8.5 4.5 8.5-4.5"/><path d="m3.5 16 8.5 4.5 8.5-4.5"/>)
   }

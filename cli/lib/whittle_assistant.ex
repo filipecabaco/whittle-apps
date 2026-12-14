@@ -26,7 +26,12 @@ defmodule WhittleAssistant do
 
   @doc "Three requests an empty panel or chat offers (`config :whittle_assistant, :starts`)."
   def starts,
-    do: Application.get_env(:whittle_assistant, :starts, ["battery and disk", "the time in Tokyo and Lisbon", "which docker containers are running"])
+    do:
+      Application.get_env(:whittle_assistant, :starts, [
+        "battery and disk",
+        "the time in Tokyo and Lisbon",
+        "which docker containers are running"
+      ])
 
   @doc """
   Pages of the app that holds the assistant, added to the rail as

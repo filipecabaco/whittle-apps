@@ -83,7 +83,8 @@ defmodule WhittleAssistant.Ops do
   # widget that's there; anything else is answered as a question.
   defp meant?(text, action) do
     Regex.match?(@words, text) or
-      (is_binary(action["widget"]) and Enum.any?(Widgets.list(), &(&1["name"] == action["widget"] or norm(to_string(&1["title"])) == norm(action["widget"]))))
+      (is_binary(action["widget"]) and
+         Enum.any?(Widgets.list(), &(&1["name"] == action["widget"] or norm(to_string(&1["title"])) == norm(action["widget"]))))
   end
 
   defp decode(answer) do

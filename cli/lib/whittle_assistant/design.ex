@@ -79,7 +79,9 @@ defmodule WhittleAssistant.Design do
         %{
           "each" => "result.view.rows",
           "as" => "row",
-          "children" => [%{"type" => "stat", "props" => %{"label" => "{{row.title}}", "value" => "{{row.main}}", "hint" => "{{row.detail}}"}}]
+          "children" => [
+            %{"type" => "stat", "props" => %{"label" => "{{row.title}}", "value" => "{{row.main}}", "hint" => "{{row.detail}}"}}
+          ]
         }
       ]
     }
