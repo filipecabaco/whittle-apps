@@ -18,8 +18,11 @@ concurrency:
 
 jobs:
   check:
-    # As Whittle's CI: Erlang, Elixir and Node from mise.toml.
-    runs-on: macos-15
+    # Erlang, Elixir and Node from mise.toml. Nothing here needs macOS, and Linux
+    # runners don't queue the way macOS ones do; release and app stay on macOS.
+    runs-on: ubuntu-24.04-arm
+    env:
+      LANG: C.UTF-8
     steps:
       # node24, checked for v7 on 2026-12-13. v7 is the newest major.
       - uses: actions/checkout@v7
@@ -151,7 +154,10 @@ jobs:
   site:
     needs: [check, release]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: macos-15
+    # Only builds HTML, so it runs on Linux, as check does.
+    runs-on: ubuntu-24.04-arm
+    env:
+      LANG: C.UTF-8
     permissions:
       contents: read
       pages: write
@@ -163,6 +169,8 @@ jobs:
       - uses: actions/checkout@v7
 
       - uses: jdx/mise-action@v5
+        with:
+          install_args: erlang elixir
 
       - name: Build the website into docs/
         run: elixir site/build.exs
